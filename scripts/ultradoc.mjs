@@ -112,7 +112,7 @@ var UNNAMED_RECEIVER;
 var init_types = __esm({
   "src/types.ts"() {
     "use strict";
-    ENGINE_VERSION = "2.32.1";
+    ENGINE_VERSION = "2.32.2";
     SCHEMA_VERSION = 5;
     EXTRACTOR_VERSION = 24;
     UNNAMED_RECEIVER = "?";
@@ -29390,19 +29390,19 @@ import { isAbsolute as isAbsolute22, join as join102 } from "path";
 import { join as join112 } from "path";
 import { createContext, Script } from "vm";
 import { createHash as createHash22, randomBytes as randomBytes2 } from "crypto";
-import { existsSync as existsSync82, mkdirSync as mkdirSync52, readdirSync as readdirSync6, renameSync as renameSync42, rmSync as rmSync62, statSync as statSync62 } from "fs";
-import { basename as basename32, join as join132, resolve as resolve42 } from "path";
+import { existsSync as existsSync82, mkdirSync as mkdirSync52, readdirSync as readdirSync6, renameSync as renameSync42, rmSync as rmSync72, statSync as statSync62 } from "fs";
+import { basename as basename32, join as join142, resolve as resolve42 } from "path";
 import { promisify } from "util";
 import { gunzip } from "zlib";
 import { spawnSync as spawnSync32 } from "child_process";
-import { existsSync as existsSync102, lstatSync as lstatSync32, mkdirSync as mkdirSync7, readFileSync as readFileSync102, statSync as statSync82, writeFileSync as writeFileSync62 } from "fs";
-import { dirname as dirname22, join as join152, resolve as resolve62 } from "path";
-import { readFileSync as readFileSync112 } from "fs";
+import { existsSync as existsSync102, lstatSync as lstatSync32, mkdirSync as mkdirSync7, readFileSync as readFileSync112, statSync as statSync82, writeFileSync as writeFileSync72 } from "fs";
+import { dirname as dirname22, join as join162, resolve as resolve62 } from "path";
+import { readFileSync as readFileSync122 } from "fs";
 import { existsSync as existsSync112 } from "fs";
-import { join as join182, resolve as resolve72 } from "path";
-import { join as join172 } from "path";
-import { existsSync as existsSync122, readdirSync as readdirSync8, readFileSync as readFileSync122, realpathSync as realpathSync22, statSync as statSync92 } from "fs";
-import { basename as basename42, dirname as dirname32, join as join192, relative as relative11, resolve as resolve82, sep as sep22 } from "path";
+import { join as join192, resolve as resolve72 } from "path";
+import { join as join182 } from "path";
+import { existsSync as existsSync122, readdirSync as readdirSync8, readFileSync as readFileSync132, realpathSync as realpathSync22, statSync as statSync92 } from "fs";
+import { basename as basename42, dirname as dirname32, join as join202, relative as relative11, resolve as resolve82, sep as sep22 } from "path";
 import { fileURLToPath as fileURLToPath3 } from "url";
 import { createInterface } from "readline";
 import { createHash as createHash5, timingSafeEqual } from "crypto";
@@ -39034,6 +39034,13 @@ init_mode();
 init_detect();
 init_profile();
 init_ask();
+init_brand();
+init_fetch();
+init_exec();
+init_walls();
+var OPENCODE_PERMISSIONS = JSON.stringify({
+  permission: { "*": "deny", bash: "deny", edit: "deny", write: "deny", execute: "deny", task: "deny", webfetch: "allow", websearch: "allow" }
+});
 init_exec();
 init_fetch();
 init_markdown22();
@@ -39181,7 +39188,7 @@ async function ensureClone(ref2, opts = {}) {
   const branch = opts.branch?.trim() || void 0;
   if (branch?.startsWith("-")) throw new Error(`"${branch}" is not a branch name`);
   if (!ref2.slug || ref2.slug === "." || ref2.slug === ".." || /[/\\\0]/.test(ref2.slug)) throw new Error(`"${ref2.slug}" is not a repository slug`);
-  const dir = join132(openRepoCache(), branch ? `${ref2.slug}@${branchSlug(branch)}` : ref2.slug);
+  const dir = join142(openRepoCache(), branch ? `${ref2.slug}@${branchSlug(branch)}` : ref2.slug);
   const pending = inflight2.get(dir);
   if (pending && !opts.refresh) {
     return pending.catch((e) => {
@@ -39202,17 +39209,17 @@ function branchSlug(branch) {
 }
 async function obtainClone(ref2, dir, opts) {
   let target = dir;
-  if (!existsSync82(join132(dir, ".git")) && !opts.branch) {
+  if (!existsSync82(join142(dir, ".git")) && !opts.branch) {
     for (const old of legacySlugs(ref2)) {
-      const legacy = join132(repoCacheRoot(), old);
-      const origin = existsSync82(join132(legacy, ".git")) ? originUrl(legacy) : void 0;
+      const legacy = join142(repoCacheRoot(), old);
+      const origin = existsSync82(join142(legacy, ".git")) ? originUrl(legacy) : void 0;
       if (origin && resolveRepo(origin).slug === ref2.slug) {
         target = legacy;
         break;
       }
     }
   }
-  if (existsSync82(join132(target, ".git"))) return opts.refresh ? refreshClone(ref2, target, opts.branch) : target;
+  if (existsSync82(join142(target, ".git"))) return opts.refresh ? refreshClone(ref2, target, opts.branch) : target;
   return freshClone(ref2, dir, opts.branch);
 }
 function shownUrl(cloneUrl) {
@@ -39241,25 +39248,25 @@ async function refreshClone(ref2, dir, branch) {
 var STALE_STAGING_MS = 24 * 60 * 60 * 1e3;
 function discard(path) {
   try {
-    rmSync62(path, { recursive: true, force: true });
+    rmSync72(path, { recursive: true, force: true });
   } catch {
   }
 }
 function sweepStaging(staging) {
   try {
     for (const name2 of readdirSync6(staging)) {
-      const at = join132(staging, name2);
-      if (Date.now() - statSync62(at).mtimeMs > STALE_STAGING_MS) rmSync62(at, { recursive: true, force: true });
+      const at = join142(staging, name2);
+      if (Date.now() - statSync62(at).mtimeMs > STALE_STAGING_MS) rmSync72(at, { recursive: true, force: true });
     }
   } catch {
   }
 }
 async function freshClone(ref2, dir, branch) {
-  const staging = join132(repoCacheRoot(), ".partial");
+  const staging = join142(repoCacheRoot(), ".partial");
   mkdirSync52(staging, { recursive: true });
   sweepStaging(staging);
   const attempt = async (filter) => {
-    const tmp = join132(staging, `${basename32(dir)}-${process.pid}-${randomBytes2(4).toString("hex")}`);
+    const tmp = join142(staging, `${basename32(dir)}-${process.pid}-${randomBytes2(4).toString("hex")}`);
     const args2 = ["clone", "--depth", "1", ...filter ? ["--filter=blob:none"] : [], ...branch ? ["--branch", branch] : [], "--", ref2.cloneUrl, tmp];
     const r = await shAsync("git", args2, { timeoutMs: cloneTimeoutMs() });
     if (!r.ok) discard(tmp);
@@ -39280,12 +39287,12 @@ async function freshClone(ref2, dir, branch) {
     }
   }
   if (!existsSync82(done.tmp) || readdirSync6(done.tmp).length === 0) throw new Error(`clone produced an empty tree for ${shownUrl(ref2.cloneUrl)}`);
-  if (existsSync82(dir) && !existsSync82(join132(dir, ".git"))) rmSync62(dir, { recursive: true, force: true });
+  if (existsSync82(dir) && !existsSync82(join142(dir, ".git"))) rmSync72(dir, { recursive: true, force: true });
   try {
     renameSync42(done.tmp, dir);
   } catch (e) {
     discard(done.tmp);
-    if (!existsSync82(join132(dir, ".git"))) throw new Error(`could not move the clone of ${shownUrl(ref2.cloneUrl)} into ${dir}: ${e.message}`);
+    if (!existsSync82(join142(dir, ".git"))) throw new Error(`could not move the clone of ${shownUrl(ref2.cloneUrl)} into ${dir}: ${e.message}`);
   }
   return dir;
 }
@@ -39797,11 +39804,11 @@ function renderAsset(template) {
   return template.replaceAll("{{CLI}}", brand().cli);
 }
 function composeAssets() {
-  const base2 = join152(cacheDir(), "compose");
+  const base2 = join162(cacheDir(), "compose");
   return [
-    { path: join152(base2, "docker-compose.yml"), content: renderAsset(COMPOSE_YAML) },
-    { path: join152(base2, "docker", "searxng", "settings.yml"), content: renderAsset(SEARXNG_SETTINGS_YAML) },
-    { path: join152(base2, "docker", "firecrawl", "firecrawl.env"), content: renderAsset(FIRECRAWL_ENV) }
+    { path: join162(base2, "docker-compose.yml"), content: renderAsset(COMPOSE_YAML) },
+    { path: join162(base2, "docker", "searxng", "settings.yml"), content: renderAsset(SEARXNG_SETTINGS_YAML) },
+    { path: join162(base2, "docker", "firecrawl", "firecrawl.env"), content: renderAsset(FIRECRAWL_ENV) }
   ];
 }
 function ensureComposeMaterialized() {
@@ -39814,7 +39821,7 @@ function untrustedStack() {
   for (const a of assets) {
     let body2;
     try {
-      body2 = readFileSync102(a.path, "utf8");
+      body2 = readFileSync112(a.path, "utf8");
     } catch {
     }
     if (body2 !== a.content) return `${a.path} does not hold the stack this binary ships, and could not be rewritten`;
@@ -39842,9 +39849,9 @@ function untrustedStack() {
 }
 function writeIfChanged(path, content) {
   try {
-    if (existsSync102(path) && readFileSync102(path, "utf8") === content) return;
+    if (existsSync102(path) && readFileSync112(path, "utf8") === content) return;
     mkdirSync7(dirname22(path), { recursive: true, mode: 448 });
-    writeFileSync62(path, content);
+    writeFileSync72(path, content);
   } catch {
   }
 }
@@ -40012,7 +40019,7 @@ function shq(s) {
 }
 function readJsonSafe(path) {
   try {
-    return JSON.parse(readFileSync112(path, "utf8"));
+    return JSON.parse(readFileSync122(path, "utf8"));
   } catch {
     return void 0;
   }
@@ -40292,7 +40299,7 @@ var OWN_CONSTANTS = /* @__PURE__ */ new Set(["meta", "RUN", "ENGINE", "WORKLIST"
 var oneLine = (s) => s.replace(/[\r\n\u2028\u2029]+/g, " ");
 function emitWorkflowScript(phase, emission, runAbs, engineAbs, smallWorklist, constants2 = {}) {
   const cli = brand().cli;
-  const scriptPath = join172(runAbs, "orchestration", `${phase.name}.workflow.mjs`);
+  const scriptPath = join182(runAbs, "orchestration", `${phase.name}.workflow.mjs`);
   const meta = { name: `${cli}-${phase.name}`, description: emission.description(phase.items), phases: [{ title: emission.title }] };
   const batches = phaseBatches(phase, emission, smallWorklist);
   const hint = emission.applyHint(runAbs, engineAbs, phase);
@@ -40310,7 +40317,7 @@ function emitWorkflowScript(phase, emission, runAbs, engineAbs, smallWorklist, c
     `// Workflow tool for a one-call parallel fan-out:`,
     `// Workflow({ scriptPath: ${JSON.stringify(scriptPath)} }).`,
     `// Any other host: dispatch one subagent per batch with`,
-    `// ${oneLine(join172(runAbs, "orchestration", "agents", `${emission.role}.md`))}, or follow RUNBOOK.md alone.`,
+    `// ${oneLine(join182(runAbs, "orchestration", "agents", `${emission.role}.md`))}, or follow RUNBOOK.md alone.`,
     `//`,
     `// Emitted by \`${cli} orchestrate\` from the CURRENT worklist. The worklist is the`,
     `// source of truth: if it changes, re-run \`${cli} orchestrate --phase ${oneLine(phase.name)}\``,
@@ -40389,7 +40396,7 @@ function runbookMd(phases, defs, runAbs, engineAbs, cli, preamble = [], smallWor
         `Sequentially instead: play \`agents/${emission.role}.md\` yourself over ${shq(ph.ids.join(","))}.`,
         ``,
         `Optional \u2014 Claude Code: launch \`${ph.name}.workflow.mjs\` (emitted unless \`--eco\`) with the`,
-        `Workflow tool for one-call parallel fan-out \u2014 \`Workflow({ scriptPath: "${join172(runAbs, "orchestration", `${ph.name}.workflow.mjs`)}" })\`.`,
+        `Workflow tool for one-call parallel fan-out \u2014 \`Workflow({ scriptPath: "${join182(runAbs, "orchestration", `${ph.name}.workflow.mjs`)}" })\`.`,
         ``,
         `Then fold, as the sole writer:`,
         ``,
@@ -40404,7 +40411,7 @@ function runbookMd(phases, defs, runAbs, engineAbs, cli, preamble = [], smallWor
 function listPhases(runDir2, engineAbs, defs) {
   const run3 = resolve72(runDir2);
   return defs.map((def) => {
-    const worklist = join182(run3, def.worklist);
+    const worklist = join192(run3, def.worklist);
     const parsed2 = readJsonSafe(worklist);
     const ids = def.ids(parsed2, run3, engineAbs);
     const ready = ids !== void 0;
@@ -40450,14 +40457,14 @@ function orchestrateRun(runDir2, engineAbs, defs, contracts, opts = {}) {
     }
     selected = [ph];
   }
-  const orchDir = join182(run3, "orchestration");
-  const agentsDir = join182(orchDir, "agents");
-  ensureDir(join182(orchDir, "out"));
+  const orchDir = join192(run3, "orchestration");
+  const agentsDir = join192(orchDir, "agents");
+  ensureDir(join192(orchDir, "out"));
   ensureDir(agentsDir);
   const written = [];
   const notices = [];
   for (const [name2, content] of Object.entries(contracts(run3, engineAbs, phases))) {
-    written.push(writeArtifact2(join182(agentsDir, `${name2}.md`), content));
+    written.push(writeArtifact2(join192(agentsDir, `${name2}.md`), content));
   }
   if (!opts.eco) {
     for (const ph of selected) {
@@ -40471,10 +40478,10 @@ function orchestrateRun(runDir2, engineAbs, defs, contracts, opts = {}) {
       if (ph.items <= floor) {
         notices.push(`phase "${ph.name}": only ${ph.items} item(s) \u2014 the sequential --eco path is equivalent and cheaper.`);
       }
-      written.push(writeArtifact2(join182(orchDir, `${ph.name}.workflow.mjs`), emitWorkflowScript(ph, def, run3, engineAbs, small, opts.constants)));
+      written.push(writeArtifact2(join192(orchDir, `${ph.name}.workflow.mjs`), emitWorkflowScript(ph, def, run3, engineAbs, small, opts.constants)));
     }
   }
-  written.push(writeArtifact2(join182(orchDir, "RUNBOOK.md"), runbookMd(phases, defs, run3, engineAbs, brand().cli, opts.runbookPreamble, small)));
+  written.push(writeArtifact2(join192(orchDir, "RUNBOOK.md"), runbookMd(phases, defs, run3, engineAbs, brand().cli, opts.runbookPreamble, small)));
   return { exitCode: 0, written, notices, errors: [], phases };
 }
 init_cli_kit();
@@ -40577,17 +40584,17 @@ function resolveSkillRoot(moduleDir) {
   const here = moduleDir ?? dirname32(fileURLToPath3(import.meta.url));
   const name2 = brand().name;
   const candidates2 = [resolve82(here, ".."), resolve82(here, "..", "skills", name2), resolve82(here, "..", "..", "skills", name2)];
-  return candidates2.find((dir) => existsSync122(join192(dir, "SKILL.md")));
+  return candidates2.find((dir) => existsSync122(join202(dir, "SKILL.md")));
 }
 function listResources(moduleDir) {
   const root = resolveSkillRoot(moduleDir);
   if (!root) return [];
   const out2 = [describe(root, "SKILL.md", `${skillName()}: the skill`)];
-  const refDir = join192(root, "references");
+  const refDir = join202(root, "references");
   if (!existsSync122(refDir)) return out2;
   for (const file of readdirSync8(refDir).sort()) {
     if (!file.endsWith(".md")) continue;
-    out2.push(describe(root, join192("references", file), `${skillName()} reference: ${basename42(file, ".md")}`));
+    out2.push(describe(root, join202("references", file), `${skillName()} reference: ${basename42(file, ".md")}`));
   }
   return out2;
 }
@@ -40615,7 +40622,7 @@ function readResource(uri, moduleDir) {
     throw new ResourceError(`resource path escapes the skill root: ${uri}`);
   }
   if (!statSync92(targetReal).isFile()) throw new ResourceError(`not a file: ${uri}`);
-  return { uri, mimeType: "text/markdown", text: readFileSync122(targetReal, "utf8") };
+  return { uri, mimeType: "text/markdown", text: readFileSync132(targetReal, "utf8") };
 }
 var ResourceError = class extends Error {
 };
@@ -40626,14 +40633,14 @@ function describe(root, rel2, fallbackTitle) {
     title: fallbackTitle,
     mimeType: "text/markdown"
   };
-  const summary = firstProse(join192(root, rel2));
+  const summary = firstProse(join202(root, rel2));
   if (summary) decl.description = summary;
   return decl;
 }
 function firstProse(file) {
   let text;
   try {
-    text = readFileSync122(file, "utf8");
+    text = readFileSync132(file, "utf8");
   } catch {
     return void 0;
   }
