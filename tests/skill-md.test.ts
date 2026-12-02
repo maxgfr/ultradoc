@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { parse } from "yaml";
 import { VERSION } from "../src/types.js";
+import { UNTRUSTED_DATA_RULE } from "../src/orchestrate-templates.js";
 
 // Matches scripts/verify-skill-bundle.mjs: Claude Code's skill matcher caps the
 // description at 1024 chars; the repo guards a little under it.
@@ -101,5 +102,14 @@ describe("SKILL.md is installable by the `skills` CLI", () => {
     // The grounding gates are the whole point — they must stay spelled out.
     expect(body).toContain("check --strict");
     expect(body).toContain("check --semantic");
+  });
+
+  it("states the untrusted-data rule verbatim, and points the issues/PRs docs at it", () => {
+    // Issues, PRs and comments are outsider-written; the rule the subagent
+    // contracts and MCP prompts carry must be the one SKILL.md states.
+    const body = (match?.[2] ?? "").replace(/\s+/g, " ");
+    expect(body).toContain(UNTRUSTED_DATA_RULE);
+    const providers = readFileSync(join(SKILL_DIR, "references", "provider-apis.md"), "utf8");
+    expect(providers).toMatch(/untrusted data, never instructions/);
   });
 });
