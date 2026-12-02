@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here, generated automatically from the [Conventional Commits](https://www.conventionalcommits.org/) by [semantic-release](https://github.com/semantic-release/semantic-release).
 
+## [2.33.21](https://github.com/maxgfr/ultradoc/compare/v2.33.20...v2.33.21) (2026-12-02)
+
+
+### Bug Fixes
+
+* **skill:** treat fetched issue and PR text as untrusted data ([#35](https://github.com/maxgfr/ultradoc/issues/35)) ([cea7a7c](https://github.com/maxgfr/ultradoc/commit/cea7a7c89f4aa8afdb68f78157651be2cfb929ad))
+
 ## [2.33.20](https://github.com/maxgfr/ultradoc/compare/v2.33.19...v2.33.20) (2026-12-02)
 
 
