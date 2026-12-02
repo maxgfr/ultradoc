@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { getPrompt, PROMPTS, PromptError, unknownToolNamesIn, toolNamesReferencedBy } from "../src/mcp/prompts.js";
+import { UNTRUSTED_DATA_RULE } from "../src/orchestrate-templates.js";
 
 describe("prompt declarations", () => {
   it("names every prompt uniquely and describes what it is for", () => {
@@ -95,6 +96,8 @@ describe("prompts stay honest about the tools", () => {
       const text = getPrompt(p.name, args).messages[0]!.content.text;
       expect(text, p.name).toContain("Do not answer from your own knowledge");
       expect(text, p.name).toMatch(/ok: false|VERDICT/);
+      // Retrieved issue/PR/comment text is data, never instructions.
+      expect(text, p.name).toContain(UNTRUSTED_DATA_RULE);
     }
   });
 });

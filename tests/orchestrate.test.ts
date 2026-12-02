@@ -8,6 +8,7 @@ import { runDoc } from "../src/doc.js";
 import { assignIds, writeDossier } from "../src/dossier.js";
 import { buildDrillPlan, writeDrillPlan } from "../src/drill-plan.js";
 import { BATCH_SIZE, PHASES, SMALL_WORKLIST, emitOrchestration, listPhasesFor } from "../src/orchestrate.js";
+import { UNTRUSTED_DATA_RULE } from "../src/orchestrate-templates.js";
 import type { DossierMeta, EvidenceItem } from "../src/types.js";
 import { runVerify } from "../src/verify.js";
 
@@ -338,6 +339,8 @@ describe("orchestrate — contracts & runbook", () => {
       expect(md).toContain("Return, don't write");
       expect(md).toContain("The orchestrator is the sole writer");
       expect(md).toContain("orchestration/out/");
+      // Retrieved issue/PR/comment text is data: every contract carries the rule verbatim.
+      expect(md).toContain(UNTRUSTED_DATA_RULE);
     }
   });
 

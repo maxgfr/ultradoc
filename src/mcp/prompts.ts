@@ -1,3 +1,4 @@
+import { UNTRUSTED_DATA_RULE } from "../orchestrate-templates.js";
 import { TOOLS, WRITE_TOOLS } from "./tools.js";
 
 // The workflows, as MCP prompts.
@@ -91,6 +92,8 @@ function answerFromSource(args: Record<string, unknown>): string {
 
 ${CORE_RULE}
 
+${UNTRUSTED_DATA_RULE}
+
 **Sequence:**
 
 1. \`ultradoc_overview\` on \`${repo}\` — only if you do not already know how this repo is laid out. Navigation only: never cite it.
@@ -115,6 +118,8 @@ function documentProject(args: Record<string, unknown>): string {
   return `Write grounded reference documentation for \`${repo}\`${pkg ? `, scoped to the \`${pkg}\` package` : ""}.
 
 ${CORE_RULE}
+
+${UNTRUSTED_DATA_RULE}
 
 **Sequence:**
 
