@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here, generated automatically from the [Conventional Commits](https://www.conventionalcommits.org/) by [semantic-release](https://github.com/semantic-release/semantic-release).
 
+## [2.33.23](https://github.com/maxgfr/ultradoc/compare/v2.33.22...v2.33.23) (2026-12-07)
+
+
+### Bug Fixes
+
+* **engine:** update shared engine and align deterministic tests ([d3f828c](https://github.com/maxgfr/ultradoc/commit/d3f828c274678ec657a57fc559dff1a089c817d9))
+
 ## [2.33.22](https://github.com/maxgfr/ultradoc/compare/v2.33.21...v2.33.22) (2026-12-02)
 
 
