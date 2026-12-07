@@ -11,6 +11,8 @@
 // Tests that exercise Firecrawl pass an explicit base (or set the env var
 // themselves), which overrides this.
 process.env.ULTRADOC_FIRECRAWL = "off";
+// These offline stack tests exercise the Docker path, not the optional local binary.
+process.env.ULTRADOC_FIRECRAWL_ENGINE = "docker";
 
 // The PDF extractor ladder shells out to npx (pdf-inspector) and pdftotext. In a
 // test that would mean network access, ~90s timeouts, and results that depend on
