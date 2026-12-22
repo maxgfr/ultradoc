@@ -3,7 +3,7 @@
 // src/cli.ts
 import { join as join56, resolve as resolve15 } from "path";
 import { pathToFileURL as pathToFileURL4, fileURLToPath as fileURLToPath4 } from "url";
-import { existsSync as existsSync29, realpathSync as realpathSync10 } from "fs";
+import { existsSync as existsSync29, readFileSync as readFileSync37, realpathSync as realpathSync11 } from "fs";
 
 // src/vendor/codeindex-engine.mjs
 import { spawnSync } from "child_process";
@@ -13578,16 +13578,16 @@ function resolveDocLink(fromRel, spec, ctx) {
     posix2.join(q, "index.md"),
     posix2.join(q, "index.mdx")
   ];
-  let decoded = p;
+  let decoded2 = p;
   try {
-    decoded = norm(decodeURIComponent(p));
+    decoded2 = norm(decodeURIComponent(p));
   } catch {
   }
-  if (decoded.startsWith("..")) return { kind: "dangling", reason: "escapes-repo-root" };
-  const hit = firstExisting(ctx, decoded === p ? probes(p) : [...probes(p), ...probes(decoded)]);
+  if (decoded2.startsWith("..")) return { kind: "dangling", reason: "escapes-repo-root" };
+  const hit = firstExisting(ctx, decoded2 === p ? probes(p) : [...probes(p), ...probes(decoded2)]);
   if (hit) return { kind: "resolved", target: hit };
   if (!p || ctx.dirSet.has(p)) return { kind: "external" };
-  if (ctx.root && [p, decoded].some((q) => existsSync6(join9(ctx.root, q)))) return { kind: "external" };
+  if (ctx.root && [p, decoded2].some((q) => existsSync6(join9(ctx.root, q)))) return { kind: "external" };
   return { kind: "dangling", reason: "missing-target" };
 }
 function resolveJs(fromRel, rawSpec, ctx) {
@@ -19365,25 +19365,25 @@ function computeSurprises(graph) {
     tierOf3.set(m.slug, m.tier);
   }
   const pairCount = /* @__PURE__ */ new Map();
-  const pairKey = (a, b) => a < b ? `${a}:${b}` : `${b}:${a}`;
+  const pairKey2 = (a, b) => a < b ? `${a}:${b}` : `${b}:${a}`;
   const candidates2 = [];
   for (const e of graph.moduleEdges) {
     if (e.dangling) continue;
     const ca = commOf.get(e.from);
     const cb = commOf.get(e.to);
     if (ca === void 0 || cb === void 0 || ca === cb) continue;
-    pairCount.set(pairKey(ca, cb), (pairCount.get(pairKey(ca, cb)) ?? 0) + 1);
+    pairCount.set(pairKey2(ca, cb), (pairCount.get(pairKey2(ca, cb)) ?? 0) + 1);
     if (!DEP_KINDS.has(e.kind)) continue;
     if (tierOf3.get(e.to) === 0) continue;
     candidates2.push({ edge: e, comms: [ca, cb] });
   }
-  return candidates2.filter((c2) => pairCount.get(pairKey(c2.comms[0], c2.comms[1])) <= MAX_PAIR_EDGES).map((c2) => ({
+  return candidates2.filter((c2) => pairCount.get(pairKey2(c2.comms[0], c2.comms[1])) <= MAX_PAIR_EDGES).map((c2) => ({
     from: c2.edge.from,
     to: c2.edge.to,
     kind: c2.edge.kind,
     weight: c2.edge.weight,
     communities: c2.comms,
-    pairEdges: pairCount.get(pairKey(c2.comms[0], c2.comms[1]))
+    pairEdges: pairCount.get(pairKey2(c2.comms[0], c2.comms[1]))
   })).sort((a, b) => a.pairEdges - b.pairEdges || byStr(a.from, b.from) || byStr(a.to, b.to)).slice(0, SURPRISE_CAP);
 }
 function isSurprising(graph, from, to) {
@@ -29452,9 +29452,9 @@ function normalizeWebEngine(engine) {
 }
 
 // src/clone.ts
-import { existsSync as existsSync15, mkdirSync as mkdirSync8, renameSync as renameSync7 } from "fs";
+import { existsSync as existsSync15, mkdirSync as mkdirSync8, readFileSync as readFileSync25, readdirSync as readdirSync5, renameSync as renameSync7, rmdirSync, rmSync as rmSync8, statSync as statSync15 } from "fs";
 import { tmpdir as tmpdir4 } from "os";
-import { join as join35 } from "path";
+import { basename as basename7, join as join35 } from "path";
 
 // src/config.ts
 import { homedir as homedir3, tmpdir as tmpdir2 } from "os";
@@ -29809,22 +29809,22 @@ function* contentStreams(buf) {
       for (const f of filters) {
         if (!data) break;
         const cap = Math.min(MAX_STREAM_BYTES, budget);
-        let decoded;
-        if (f === "ASCII85Decode" || f === "A85") decoded = ascii85Decode(data.toString("latin1"), cap);
-        else if (f === "ASCIIHexDecode" || f === "AHx") decoded = asciiHexDecode(data.toString("latin1"));
-        else if (f === "FlateDecode" || f === "Fl") decoded = inflateCapped(data, cap);
-        if (decoded === TOO_BIG) budget -= cap;
-        data = decoded instanceof Buffer ? decoded : void 0;
+        let decoded2;
+        if (f === "ASCII85Decode" || f === "A85") decoded2 = ascii85Decode(data.toString("latin1"), cap);
+        else if (f === "ASCIIHexDecode" || f === "AHx") decoded2 = asciiHexDecode(data.toString("latin1"));
+        else if (f === "FlateDecode" || f === "Fl") decoded2 = inflateCapped(data, cap);
+        if (decoded2 === TOO_BIG) budget -= cap;
+        data = decoded2 instanceof Buffer ? decoded2 : void 0;
       }
     } else {
       const cap = Math.min(MAX_STREAM_BYTES, budget);
       if (/~>\s*$/.test(s.slice(Math.max(start2, stop2 - 8), stop2))) {
-        const decoded = ascii85Decode(data.toString("latin1"), cap);
-        if (decoded === TOO_BIG) {
+        const decoded2 = ascii85Decode(data.toString("latin1"), cap);
+        if (decoded2 === TOO_BIG) {
           budget -= cap;
           continue;
         }
-        data = decoded ?? data;
+        data = decoded2 ?? data;
       }
       const inflated = inflateCapped(data, cap);
       if (inflated === TOO_BIG) {
@@ -36483,12 +36483,12 @@ var init_markdown22 = __esm2({
       /** An emphasis just written that ends in punctuation, whose closing marker a letter pushed next would spoil. */
       flanked;
       text(raw) {
-        const decoded = decodeEntities(raw.includes("<") ? raw.replace(LOOSE_TAG_RE, " ") : raw).replace(HTML_SPACE, " ");
-        if (!decoded) return;
-        const core = decoded.trim();
-        if (decoded[0] === " ") this.space();
-        if (core) this.push(this.inCode() ? core : escapeText(core, { before: this.joinsBefore(decoded[0] !== " "), after: decoded[decoded.length - 1] !== " " }));
-        if (core && decoded[decoded.length - 1] === " ") this.space();
+        const decoded2 = decodeEntities(raw.includes("<") ? raw.replace(LOOSE_TAG_RE, " ") : raw).replace(HTML_SPACE, " ");
+        if (!decoded2) return;
+        const core = decoded2.trim();
+        if (decoded2[0] === " ") this.space();
+        if (core) this.push(this.inCode() ? core : escapeText(core, { before: this.joinsBefore(decoded2[0] !== " "), after: decoded2[decoded2.length - 1] !== " " }));
+        if (core && decoded2[decoded2.length - 1] === " ") this.space();
       }
       space() {
         if (this.parts.length) this.pendingSpace = true;
@@ -42825,13 +42825,134 @@ function migrateLegacyClone(dir, slug) {
   } catch {
   }
 }
+var USERINFO = /\b([a-z][a-z0-9+.-]*:\/\/)([^/?#\s"'`]*)@/gi;
+function withoutUserinfo(text) {
+  return text.replace(USERINFO, "$1");
+}
+function refuseUserinfo(option, url) {
+  if (url && withoutUserinfo(url) !== url) throw new Error(`${option} must not hold a user or password: the URL of a page is kept in the dossier`);
+}
+function targetRepo(raw) {
+  const url = /^(https?|ssh):\/\/([^/?#\s]*)@/i.exec(raw.trim());
+  if (!url) return resolveRepo(raw);
+  const [user = "", ...rest] = url[2].split(":");
+  const password = rest.length ? rest.join(":") : void 0;
+  if (url[1].toLowerCase() === "ssh") {
+    return resolveRepo(raw.trim().replace(url[0], `ssh://${user}@`));
+  }
+  const ref2 = resolveRepo(withoutUserinfo(raw.trim()));
+  if (ref2.cloneUrl) {
+    if (password === void 0) gitEnvConfig(`credential.${ref2.cloneUrl}.username`, decoded(user));
+    else {
+      const basic = Buffer.from(`${decoded(user)}:${decoded(password)}`).toString("base64");
+      gitEnvConfig(`http.${ref2.cloneUrl}.extraHeader`, `Authorization: Basic ${basic}`);
+      process.env.GIT_TERMINAL_PROMPT ??= "0";
+    }
+  }
+  return ref2;
+}
+function decoded(part) {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+function gitEnvConfig(key, value) {
+  const count2 = Number(process.env.GIT_CONFIG_COUNT) || 0;
+  let at = 0;
+  while (at < count2 && process.env[`GIT_CONFIG_KEY_${at}`] !== key) at++;
+  process.env[`GIT_CONFIG_KEY_${at}`] = key;
+  process.env[`GIT_CONFIG_VALUE_${at}`] = value;
+  if (at === count2) process.env.GIT_CONFIG_COUNT = String(count2 + 1);
+}
+function scrubOrigin(dir) {
+  try {
+    const url = /^\s*url\s*=\s*(https?:\/\/[^/\s]*@\S+)\s*$/im.exec(readFileSync25(join35(dir, ".git", "config"), "utf8"))?.[1];
+    if (url) sh2("git", ["-C", dir, "remote", "set-url", "origin", withoutUserinfo(url)], { timeoutMs: 1e4 });
+  } catch {
+  }
+}
+var KEPT_DIR = ".kept";
+function setAside(slug) {
+  const root = repoCacheRoot();
+  let names;
+  try {
+    names = readdirSync5(root);
+  } catch {
+    return [];
+  }
+  const moved = [];
+  for (const name2 of names) {
+    if (name2 !== slug && !name2.startsWith(`${slug}@`)) continue;
+    const from = join35(root, name2);
+    if (existsSync15(join35(from, ".git"))) continue;
+    const to = join35(root, KEPT_DIR, `${name2}-${Date.now()}-${process.pid}`);
+    mkdirSync8(join35(root, KEPT_DIR), { recursive: true });
+    try {
+      renameSync7(from, to);
+      moved.push({ from, to });
+    } catch (e) {
+      if (e.code !== "ENOENT") throw e;
+    }
+  }
+  return moved;
+}
+function putBack(moved) {
+  for (const { from, to } of moved) {
+    if (!existsSync15(from)) {
+      renameSync7(to, from);
+      continue;
+    }
+    const data = join35(to, CACHE_DIR_NAME);
+    rmSync8(join35(data, "index.json"), { force: true });
+    if (existsSync15(data)) moveInto(data, join35(from, CACHE_DIR_NAME));
+    try {
+      rmdirSync(to);
+    } catch {
+      process.stderr.write(`ultradoc: ${from} was not a git clone; what it held is kept in ${to}
+`);
+    }
+  }
+}
+function moveInto(src, dest) {
+  if (!existsSync15(dest)) {
+    renameSync7(src, dest);
+    return;
+  }
+  if (!statSync15(src).isDirectory() || !statSync15(dest).isDirectory()) return;
+  for (const name2 of readdirSync5(src)) moveInto(join35(src, name2), join35(dest, name2));
+  if (!readdirSync5(src).length) rmdirSync(src);
+}
+function isOwnClone(dir) {
+  if (!existsSync15(join35(dir, ".git"))) return false;
+  const name2 = basename7(dir);
+  const slug = name2.replace(/@[^@]*$/, "");
+  const matches = (s) => typeof s === "string" && !s.startsWith("local-") && (s === slug || s === name2);
+  try {
+    const config = readFileSync25(join35(dir, ".git", "config"), "utf8");
+    const url = /\[remote "origin"\][^[]*?^\s*url\s*=\s*(\S+)\s*$/im.exec(config)?.[1];
+    if (url && matches(resolveRepo(withoutUserinfo(url), { local: false }).slug)) return true;
+    return matches(JSON.parse(readFileSync25(join35(dir, CACHE_DIR_NAME, "index.json"), "utf8")).slug);
+  } catch {
+    return false;
+  }
+}
 async function ensureRepoClone(ref2, opts = {}) {
-  if (!ref2.isLocal) migrateLegacyClone(join35(cacheRoot(), ref2.slug), ref2.slug);
-  return ensureClone(ref2, opts);
+  if (ref2.isLocal) return ensureClone(ref2, opts);
+  migrateLegacyClone(join35(cacheRoot(), ref2.slug), ref2.slug);
+  const moved = setAside(ref2.slug);
+  try {
+    const dir = await ensureClone(ref2, opts);
+    scrubOrigin(dir);
+    return dir;
+  } finally {
+    putBack(moved);
+  }
 }
 
 // src/index/structural.ts
-import { existsSync as existsSync16, mkdirSync as mkdirSync9, readFileSync as readFileSync25 } from "fs";
+import { existsSync as existsSync16, mkdirSync as mkdirSync9, readFileSync as readFileSync26 } from "fs";
 import { join as join38 } from "path";
 
 // src/util.ts
@@ -43125,7 +43246,7 @@ function loadIndex(root) {
   const p = indexPath(root);
   if (!existsSync16(p)) return void 0;
   try {
-    const idx = JSON.parse(readFileSync25(p, "utf8"));
+    const idx = JSON.parse(readFileSync26(p, "utf8"));
     if (idx.schemaVersion !== SCHEMA_VERSION2) return void 0;
     const head = headCommit2(root);
     if (idx.commit && head && !sameCommit(idx.commit, head)) return void 0;
@@ -43143,11 +43264,11 @@ function ensureIndex(root, slug, opts = {}) {
 }
 
 // src/dossier.ts
-import { existsSync as existsSync17, mkdirSync as mkdirSync10, readFileSync as readFileSync26, rmdirSync, writeFileSync as writeFileSync8 } from "fs";
+import { existsSync as existsSync17, mkdirSync as mkdirSync10, readFileSync as readFileSync27, realpathSync as realpathSync9, rmdirSync as rmdirSync2 } from "fs";
 import { join as join39 } from "path";
 var SOURCE_ORDER = ["code", "docs", "release", "history", "issue", "pr", "discussion", "so", "web"];
 function readEvidence(path) {
-  const evidence = JSON.parse(readFileSync26(path, "utf8"));
+  const evidence = JSON.parse(readFileSync27(path, "utf8"));
   if (!Array.isArray(evidence)) throw new Error("evidence.json must contain an array");
   const ids = /* @__PURE__ */ new Set();
   for (const [index, item] of evidence.entries()) {
@@ -43176,6 +43297,38 @@ function rank(s) {
 }
 function defaultRunDir(repoDir, d) {
   return join39(indexDir(repoDir), "runs", runId(d));
+}
+function claimRunDir(repoDir, d) {
+  const base3 = defaultRunDir(repoDir, d);
+  mkdirSync10(join39(indexDir(repoDir), "runs"), { recursive: true });
+  for (let n = 1; ; n++) {
+    const dir = n === 1 ? base3 : `${base3}-${n}`;
+    try {
+      mkdirSync10(dir);
+      return dir;
+    } catch (e) {
+      if (e.code !== "EEXIST") throw e;
+    }
+  }
+}
+function assertDossierDir(dir) {
+  const refuse = (name2) => {
+    throw new Error(`${join39(dir, name2)} was not written by ultradoc and would be overwritten: pass another --out`);
+  };
+  const json2 = (name2) => {
+    if (!existsSync17(join39(dir, name2))) return void 0;
+    try {
+      return JSON.parse(readFileSync27(join39(dir, name2), "utf8"));
+    } catch {
+      return null;
+    }
+  };
+  const meta = json2("meta.json");
+  const evidence = json2("evidence.json");
+  if (meta !== void 0 && !(typeof meta?.question === "string" && Array.isArray(meta.sources))) refuse("meta.json");
+  if (!meta && evidence !== void 0 && !(Array.isArray(evidence) && evidence.every((e) => typeof e?.snippet === "string"))) refuse("evidence.json");
+  const md = join39(dir, "EVIDENCE.md");
+  if (existsSync17(md) && !readFileSync27(md, "utf8").startsWith("# Evidence dossier")) refuse("EVIDENCE.md");
 }
 function assignIds2(results) {
   const flat = results.flatMap((r) => r.items);
@@ -43247,9 +43400,9 @@ function writeDossier(dir, evidence, meta) {
   const evidenceJson = join39(dir, "evidence.json");
   const evidenceMd = join39(dir, "EVIDENCE.md");
   const metaJson = join39(dir, "meta.json");
-  writeFileSync8(evidenceJson, JSON.stringify(evidence, null, 2));
-  writeFileSync8(evidenceMd, renderEvidenceMarkdown(evidence, meta));
-  writeFileSync8(metaJson, JSON.stringify(meta, null, 2));
+  writeFileAtomic(evidenceJson, JSON.stringify(evidence, null, 2));
+  writeFileAtomic(evidenceMd, renderEvidenceMarkdown(evidence, meta));
+  writeFileAtomic(metaJson, JSON.stringify(meta, null, 2));
   return { dir, evidenceJson, evidenceMd, metaJson };
 }
 function appendToRun(dir, found, meta) {
@@ -43258,10 +43411,11 @@ function appendToRun(dir, found, meta) {
   if (!existsSync17(evidenceJson) || !existsSync17(metaJson)) throw new Error(`no dossier in ${dir}: --run adds to a run that \`ask\` wrote`);
   return holding(join39(dir, ".append.lock"), () => {
     const evidence = readEvidence(evidenceJson);
-    const run3 = JSON.parse(readFileSync26(metaJson, "utf8"));
+    const run3 = JSON.parse(readFileSync27(metaJson, "utf8"));
     if (run3.commit && meta.commit && !sameCommit(run3.commit, meta.commit)) {
       throw new Error(`this drill read commit ${meta.commit.slice(0, 7)}, the run in ${dir} is pinned to ${run3.commit.slice(0, 7)}: re-run \`ask\``);
     }
+    assertSameScope(dir, run3, meta);
     const key = (e) => JSON.stringify([e.source, e.ref, e.location, e.snippet]);
     const held = new Map(evidence.map((e) => [key(e), e]));
     let last = Math.max(0, ...evidence.map((e) => Number(/^E(\d+)$/.exec(e.id)?.[1] ?? 0)));
@@ -43278,10 +43432,31 @@ function appendToRun(dir, found, meta) {
       ...run3,
       sources: [.../* @__PURE__ */ new Set([...run3.sources, ...meta.sources])],
       evidenceCount: evidence.length,
-      notes: [.../* @__PURE__ */ new Set([...run3.notes, ...meta.notes])]
+      notes: [
+        .../* @__PURE__ */ new Set([...run3.notes, ...meta.notes, ...meta.pkg && !run3.pkg ? [`A drill of ${meta.sources.join(", ")} read package ${meta.pkg} only.`] : []])
+      ]
     });
     return { items, added: evidence.length - before };
   });
+}
+var PACKAGE_SOURCES = ["code", "docs", "release", "history"];
+function assertSameScope(dir, run3, drill) {
+  if (!sameRepo(run3, drill)) throw new Error(`this drill read ${drill.repo}, the run in ${dir} is about ${run3.repo}: start another run with \`ask\``);
+  if (!run3.pkg || run3.pkg === drill.pkg) return;
+  if (!drill.pkg && !drill.sources.some((s) => PACKAGE_SOURCES.includes(s))) return;
+  const read2 = drill.pkg ? `package ${drill.pkg}` : "the whole repository";
+  throw new Error(`this drill read ${read2}, the run in ${dir} is limited to package ${run3.pkg}: pass --package ${run3.pkg}, or start another run with \`ask\``);
+}
+function sameRepo(a, b) {
+  if (a.repo === b.repo) return true;
+  if (a.repoDir && b.repoDir) {
+    try {
+      return realpathSync9(a.repoDir) === realpathSync9(b.repoDir);
+    } catch {
+      return false;
+    }
+  }
+  return targetRepo(a.repo).slug === targetRepo(b.repo).slug;
 }
 var LOCK_WAIT_MS = 1e4;
 function holding(lock, task) {
@@ -43299,12 +43474,12 @@ function holding(lock, task) {
   try {
     return task();
   } finally {
-    rmdirSync(lock);
+    rmdirSync2(lock);
   }
 }
 
 // src/index/search.ts
-import { statSync as statSync15 } from "fs";
+import { statSync as statSync16 } from "fs";
 import { join as join40 } from "path";
 
 // src/index/bm25.ts
@@ -43801,7 +43976,7 @@ function searchCode(root, ref2, index, question, perSource, scope) {
   const candidates2 = [...files].filter((rel2) => lexical.has(rel2)).map((rel2) => {
     let len = 1e3;
     try {
-      len = Math.max(1, statSync15(join40(root, rel2)).size / 5);
+      len = Math.max(1, statSync16(join40(root, rel2)).size / 5);
     } catch {
     }
     return { key: rel2, tf: lexical.get(rel2).kwCounts, len };
@@ -43938,7 +44113,7 @@ function codeExcerptWindows(lines, matcher, sym, fh, callLines, fileSyms = []) {
 }
 
 // src/index/semantic/qdrant.ts
-import { existsSync as existsSync18, readFileSync as readFileSync27, writeFileSync as writeFileSync9, mkdirSync as mkdirSync11 } from "fs";
+import { existsSync as existsSync18, readFileSync as readFileSync28, writeFileSync as writeFileSync8, mkdirSync as mkdirSync11 } from "fs";
 import { join as join41, dirname as dirname10 } from "path";
 var QDRANT = (process.env.ULTRADOC_QDRANT || "http://localhost:6333").replace(/\/$/, "");
 var OLLAMA = (process.env.ULTRADOC_OLLAMA || "http://localhost:11434").replace(/\/$/, "");
@@ -44009,7 +44184,7 @@ async function buildIfNeeded(ctx) {
   const commit = ctx.index.commit ?? "HEAD";
   if (existsSync18(marker)) {
     try {
-      const m = JSON.parse(readFileSync27(marker, "utf8"));
+      const m = JSON.parse(readFileSync28(marker, "utf8"));
       if (m.collection === name2 && m.commit === commit && await collectionExists(name2)) {
         return { name: name2, notes: [] };
       }
@@ -44074,7 +44249,7 @@ async function buildIfNeeded(ctx) {
   if (!tooHollow) {
     try {
       mkdirSync11(dirname10(marker), { recursive: true });
-      writeFileSync9(marker, JSON.stringify({ collection: name2, commit, chunks: chunks.length, dim }));
+      writeFileSync8(marker, JSON.stringify({ collection: name2, commit, chunks: chunks.length, dim }));
     } catch {
     }
   }
@@ -44118,7 +44293,7 @@ async function qdrantSearch(ctx) {
 
 // src/index/semantic/model.ts
 import { createHash as createHash5 } from "crypto";
-import { existsSync as existsSync19, mkdirSync as mkdirSync12, writeFileSync as writeFileSync10 } from "fs";
+import { existsSync as existsSync19, mkdirSync as mkdirSync12, writeFileSync as writeFileSync9 } from "fs";
 import { join as join43 } from "path";
 var MODELS_DIR = "models";
 function modelDir() {
@@ -44160,7 +44335,7 @@ async function pullStaticModel(opts = {}) {
   }
   try {
     mkdirSync12(modelDir(), { recursive: true });
-    writeFileSync10(path, res.body);
+    writeFileSync9(path, res.body);
   } catch (e) {
     return { ok: false, status: "failed", path, message: `ultradoc semantic: could not write the embedding model to ${path} (${e.message}).` };
   }
@@ -44194,7 +44369,7 @@ function staticModelHint() {
 }
 
 // src/index/semantic/vectors.ts
-import { existsSync as existsSync20, mkdirSync as mkdirSync13, readFileSync as readFileSync28, writeFileSync as writeFileSync11 } from "fs";
+import { existsSync as existsSync20, mkdirSync as mkdirSync13, readFileSync as readFileSync29, writeFileSync as writeFileSync10 } from "fs";
 import { dirname as dirname11, join as join44 } from "path";
 function artifactPath(repoDir) {
   return join44(repoDir, CACHE_DIR_NAME, "embeddings.bin");
@@ -44204,9 +44379,9 @@ function markerPath2(repoDir) {
 }
 function loadPersisted(ctx, enc) {
   try {
-    const marker = JSON.parse(readFileSync28(markerPath2(ctx.repoDir), "utf8"));
+    const marker = JSON.parse(readFileSync29(markerPath2(ctx.repoDir), "utf8"));
     if (marker.tier !== enc.tier || marker.commit !== (ctx.index.commit ?? "HEAD")) return void 0;
-    return deserializeEmbeddings(readFileSync28(artifactPath(ctx.repoDir)));
+    return deserializeEmbeddings(readFileSync29(artifactPath(ctx.repoDir)));
   } catch {
     return void 0;
   }
@@ -44214,8 +44389,8 @@ function loadPersisted(ctx, enc) {
 function persist(ctx, enc, index) {
   try {
     mkdirSync13(dirname11(artifactPath(ctx.repoDir)), { recursive: true });
-    writeFileSync11(artifactPath(ctx.repoDir), serializeEmbeddings(index));
-    writeFileSync11(markerPath2(ctx.repoDir), JSON.stringify({ commit: ctx.index.commit ?? "HEAD", tier: enc.tier, modelId: index.modelId }));
+    writeFileSync10(artifactPath(ctx.repoDir), serializeEmbeddings(index));
+    writeFileSync10(markerPath2(ctx.repoDir), JSON.stringify({ commit: ctx.index.commit ?? "HEAD", tier: enc.tier, modelId: index.modelId }));
   } catch {
   }
 }
@@ -44358,7 +44533,8 @@ async function codeSource(ctx) {
 import { join as join46 } from "path";
 
 // src/sources/page-cache.ts
-import { existsSync as existsSync21, mkdirSync as mkdirSync14, readFileSync as readFileSync29, statSync as statSync16, writeFileSync as writeFileSync12 } from "fs";
+import { createHash as createHash7 } from "crypto";
+import { existsSync as existsSync21, mkdirSync as mkdirSync14, readFileSync as readFileSync30, statSync as statSync17, writeFileSync as writeFileSync11 } from "fs";
 import { join as join45 } from "path";
 
 // src/sources/firecrawl.ts
@@ -44368,7 +44544,8 @@ var EXTRACTOR_NATIVE = "native";
 // src/sources/page-cache.ts
 var CACHE_GEN = "v3";
 function pageCacheFile(dir, url, extractor) {
-  return join45(dir, `${url.replace(/[^a-z0-9]+/gi, "_").slice(0, 100)}.${CACHE_GEN}-${extractor}.txt`);
+  const hash = createHash7("sha256").update(url).digest("hex").slice(0, 12);
+  return join45(dir, `${url.replace(/[^a-z0-9]+/gi, "_").slice(0, 100)}-${hash}.${CACHE_GEN}-${extractor}.txt`);
 }
 var PAGES_DIR = "pages";
 function webPageCacheDir() {
@@ -44387,8 +44564,8 @@ async function cachedPageText(dir, url, opts = {}) {
   let fresh2 = false;
   try {
     if (existsSync21(file)) {
-      cached = readFileSync29(file, "utf8");
-      fresh2 = Date.now() - statSync16(file).mtimeMs < extdocsTtlMs();
+      cached = readFileSync30(file, "utf8");
+      fresh2 = Date.now() - statSync17(file).mtimeMs < extdocsTtlMs();
     }
   } catch {
   }
@@ -44399,7 +44576,7 @@ async function cachedPageText(dir, url, opts = {}) {
     const out2 = actual === planned ? file : pageCacheFile(dir, url, actual);
     try {
       mkdirSync14(dir, { recursive: true });
-      writeFileSync12(out2, res.text);
+      writeFileSync11(out2, res.text);
     } catch {
     }
     return res;
@@ -44555,7 +44732,11 @@ async function githubReleases(ctx, kws) {
     notes.push("GitHub releases API returned an unparseable response.");
     return { items: [], notes };
   }
-  if (!Array.isArray(releases) || releases.length === 0) {
+  if (!Array.isArray(releases)) {
+    notes.push("GitHub releases API answered without a list of releases; used the changelog only.");
+    return { items: [], notes };
+  }
+  if (releases.length === 0) {
     notes.push("The repo has no GitHub releases; used the changelog only.");
     return { items: [], notes };
   }
@@ -44631,7 +44812,7 @@ async function releasesSource(ctx) {
 }
 
 // src/sources/history.ts
-import { existsSync as existsSync23, readFileSync as readFileSync30 } from "fs";
+import { existsSync as existsSync23, readFileSync as readFileSync31 } from "fs";
 import { resolve as resolve13 } from "path";
 function looksLikeIdentifier(kw) {
   return /[A-Z_.]/.test(kw.slice(1)) || /^[a-z]+[A-Z]/.test(kw);
@@ -44641,7 +44822,7 @@ function shallowBoundary2(repoDir) {
   const res = sh2("git", ["-C", repoDir, "rev-parse", "--git-path", "shallow"], { timeoutMs: 1e4 });
   const file = resolve13(repoDir, res.stdout.trim());
   if (!res.ok || !existsSync23(file)) return /* @__PURE__ */ new Set();
-  return new Set(readFileSync30(file, "utf8").split(/\s+/).filter(Boolean));
+  return new Set(readFileSync31(file, "utf8").split(/\s+/).filter(Boolean));
 }
 async function historySource(ctx) {
   const notes = [];
@@ -44749,6 +44930,7 @@ ${body2}`,
 // src/providers/github.ts
 function readPage(body2, kind) {
   const page = JSON.parse(body2);
+  if (!Array.isArray(page?.items)) throw new Error("no items");
   const items = toItems2(page.items, kind);
   return page.incomplete_results ? { items, error: `GitHub ${kind} search timed out on GitHub's side before it finished.` } : { items };
 }
@@ -44975,7 +45157,8 @@ function searchDiscussions(owner, repo, terms, n) {
   const res = sh2("gh", ["api", "graphql", "-f", `query=${QUERY}`, "-f", `q=repo:${owner}/${repo} ${terms.join(" ")}`, "-F", `n=${n}`]);
   if (!res.ok) return void 0;
   try {
-    return discussionItems(JSON.parse(res.stdout)?.data?.search?.nodes ?? []);
+    const nodes = JSON.parse(res.stdout)?.data?.search?.nodes;
+    return Array.isArray(nodes) ? discussionItems(nodes) : void 0;
   } catch {
     return void 0;
   }
@@ -45039,6 +45222,7 @@ async function stackoverflowSource(ctx) {
   }
   try {
     const data = JSON.parse(r.body);
+    if (!Array.isArray(data?.items)) return { source: "so", items: [], notes: ["StackOverflow search answered without a list of questions."] };
     const items = soItems(data);
     const notes = data.quota_remaining !== void 0 && data.quota_remaining < 20 ? [`StackExchange anonymous quota low (${data.quota_remaining} left).`] : [];
     if (items.length === 0) notes.push("No StackOverflow questions matched.");
@@ -45279,6 +45463,7 @@ async function runSources(ctx) {
   if (dropped > 0 && results.length > 0) {
     results[0].notes.push(`Dropped ${dropped} cross-source duplicate evidence item(s).`);
   }
+  for (const r of results) r.notes = r.notes.map(withoutUserinfo);
   return results.map((r) => ({
     ...r,
     items: [...r.items].sort((a, b) => b.score - a.score).slice(0, cap)
@@ -45286,7 +45471,7 @@ async function runSources(ctx) {
 }
 
 // src/drill-plan.ts
-import { writeFileSync as writeFileSync13 } from "fs";
+import { writeFileSync as writeFileSync12 } from "fs";
 import { join as join48 } from "path";
 var DRILL_SOURCES = ["code", "docs", "release", "history", "issue", "pr", "discussion", "so", "web"];
 var MAX_DRILL_CELLS = 24;
@@ -45351,14 +45536,14 @@ function buildDrillPlan(opts) {
 }
 function writeDrillPlan(dir, plan) {
   const p = join48(dir, "drill-plan.json");
-  writeFileSync13(p, JSON.stringify(plan, null, 2));
+  writeFileSync12(p, JSON.stringify(plan, null, 2));
   return p;
 }
 
 // src/ask.ts
 async function buildContext(options) {
   const t0 = Date.now();
-  const repoRef = resolveRepo(options.repo);
+  const repoRef = targetRepo(options.repo);
   const repoDir = await ensureRepoClone(repoRef, { refresh: options.refresh, branch: options.ref });
   const cloneMs = Date.now() - t0;
   const project = [repoRef.repo, repoRef.owner].filter((x) => !!x);
@@ -45372,10 +45557,11 @@ async function buildContext(options) {
       throw new Error(`--package "${options.pkg}" does not match one package \u2014 ${known}`);
     }
   }
-  return { repoRef, repoDir, index, options, scopePkg, scopeDir: scopePkg?.dir, setupTimings: { cloneMs, indexMs } };
+  return { repoRef, repoDir, index, options: { ...options, repo: repoRef.raw }, scopePkg, scopeDir: scopePkg?.dir, setupTimings: { cloneMs, indexMs } };
 }
 async function runAsk(options) {
   const t0 = Date.now();
+  if (options.out) assertDossierDir(options.out);
   const ctx = await buildContext(options);
   const results = await runSources(ctx);
   const evidence = assignIds2(results);
@@ -45402,13 +45588,13 @@ async function runAsk(options) {
     },
     fallbacks: results.flatMap((r) => r.fallbacks ?? [])
   };
-  const dir = options.out ?? defaultRunDir(ctx.repoDir);
+  const dir = options.out ?? claimRunDir(ctx.repoDir);
   const paths = writeDossier(dir, evidence, meta);
   writeDrillPlan(
     dir,
     buildDrillPlan({
       question: options.question,
-      repo: options.repo,
+      repo: ctx.repoRef.raw,
       ref: options.ref,
       pkg: ctx.scopePkg?.name,
       askedSources: options.sources
@@ -45423,12 +45609,12 @@ async function runSingleSource(options, kind) {
 }
 
 // src/doc.ts
-import { mkdirSync as mkdirSync16, writeFileSync as writeFileSync14 } from "fs";
-import { basename as basename8, join as join50 } from "path";
+import { writeFileSync as writeFileSync13 } from "fs";
+import { basename as basename9, join as join50 } from "path";
 
 // src/overview.ts
-import { existsSync as existsSync24, mkdirSync as mkdirSync15, readFileSync as readFileSync31 } from "fs";
-import { basename as basename7, dirname as dirname12, join as join49 } from "path";
+import { existsSync as existsSync24, mkdirSync as mkdirSync15, readFileSync as readFileSync33 } from "fs";
+import { basename as basename8, dirname as dirname12, join as join49 } from "path";
 
 // src/index/modules.ts
 var NOISE_DIR = /(^|\/)(tests?|__tests__|specs?|fixtures?|examples?|benchmarks?|e2e|docs?|website|site)(\/|$)/i;
@@ -45515,7 +45701,7 @@ function apiLines(symbols, prefix, maxFiles = 15, maxSyms = 8) {
   });
 }
 function renderOverview(index, ref2, repoDir) {
-  const name2 = ref2.repo ?? basename7(repoDir);
+  const name2 = ref2.repo ?? basename8(repoDir);
   const out2 = [];
   out2.push(`<!-- ultradoc:overview commit=${index.commit ?? "unknown"} -->`);
   out2.push(`# ${name2} \u2014 repository overview`);
@@ -45591,11 +45777,16 @@ function renderOverview(index, ref2, repoDir) {
   out2.push("");
   return out2.join("\n");
 }
+function assertOverviewFile(path) {
+  if (existsSync24(path) && !CACHE_MARK.test(readFileSync33(path, "utf8"))) {
+    throw new Error(`${path} was not written by ultradoc and would be overwritten: pass another --out`);
+  }
+}
 function ensureOverview(index, ref2, repoDir, opts = {}) {
   const path = opts.out ?? overviewPath(repoDir);
   if (!opts.refresh && existsSync24(path)) {
     try {
-      const existing = readFileSync31(path, "utf8");
+      const existing = readFileSync33(path, "utf8");
       const commit = CACHE_MARK.exec(existing)?.[1];
       if (commit && commit === (index.commit ?? "unknown")) {
         return { path, markdown: existing, cached: true };
@@ -45754,8 +45945,9 @@ function defaultDocDir(repoDir, scopePkg) {
   return scopePkg ? join50(base3, slugify2(scopePkg.name)) : base3;
 }
 async function runDoc(options, opts = {}) {
+  if (options.out) assertDossierDir(options.out);
   const ctx = await buildContext(options);
-  const name2 = ctx.repoRef.repo ?? basename8(ctx.repoDir);
+  const name2 = ctx.repoRef.repo ?? basename9(ctx.repoDir);
   const traits = detectProjectTraits(ctx.repoDir, ctx.index);
   let graph;
   let modules = [];
@@ -45809,22 +46001,16 @@ async function runDoc(options, opts = {}) {
     notes: [.../* @__PURE__ */ new Set([...docNotes, ...perSection.flatMap((p) => p.notes)])]
   };
   const dir = options.out ?? defaultDocDir(ctx.repoDir, ctx.scopePkg);
-  mkdirSync16(dir, { recursive: true });
-  const evidenceJson = join50(dir, "evidence.json");
-  const evidenceMd = join50(dir, "EVIDENCE.md");
+  const { evidenceJson, evidenceMd, metaJson } = writeDossier(dir, evidence, meta);
   const planJson = join50(dir, "DOC.plan.json");
   const todoMd = join50(dir, "DOC.todo.md");
-  const metaJson = join50(dir, "meta.json");
-  writeFileSync14(evidenceJson, JSON.stringify(evidence, null, 2));
-  writeFileSync14(evidenceMd, renderEvidenceMarkdown(evidence, meta));
-  writeFileSync14(planJson, JSON.stringify(plan, null, 2));
-  writeFileSync14(todoMd, renderDocTodo(plan, evidence));
-  writeFileSync14(metaJson, JSON.stringify(meta, null, 2));
+  writeFileSync13(planJson, JSON.stringify(plan, null, 2));
+  writeFileSync13(todoMd, renderDocTodo(plan, evidence));
   let architecturePath;
   if (graph) {
     try {
       architecturePath = join50(dir, "ARCHITECTURE.mmd");
-      writeFileSync14(architecturePath, graph.mermaid());
+      writeFileSync13(architecturePath, graph.mermaid());
     } catch {
       architecturePath = void 0;
     }
@@ -45838,9 +46024,9 @@ async function runDoc(options, opts = {}) {
 }
 
 // src/check.ts
-import { createHash as createHash7 } from "crypto";
-import { existsSync as existsSync26, readFileSync as readFileSync34 } from "fs";
-import { basename as basename9, dirname as dirname13, join as join52, resolve as resolvePath, sep as sep10 } from "path";
+import { createHash as createHash9 } from "crypto";
+import { existsSync as existsSync26, readFileSync as readFileSync35, statSync as statSync18 } from "fs";
+import { basename as basename10, dirname as dirname13, join as join52, resolve as resolvePath, sep as sep10 } from "path";
 
 // src/citations.ts
 var SHAPE = {
@@ -45956,6 +46142,21 @@ function collectCitationTokens(text) {
   return { tokens: grounding, fencedOnly: inertOnly };
 }
 var MIN_CLAIM_LEN = 25;
+var MIN_BARE_WORDS = 3;
+function isClaim(text, header2 = false) {
+  if (stripInlineCode(text).trim().length >= MIN_CLAIM_LEN) return true;
+  const prose = stripInlineCode(text).replace(new RegExp(TOKEN_RE2.source, "g"), (m, tok) => isCitation(tok) ? " " : m).replace(/["')\]*_\s]+$/, "").trim();
+  const words = prose.split(/\s+/).filter((w) => new RegExp("\\p{L}", "u").test(w)).length;
+  if (words < 2 || header2 || /[:?]$|^(see|cf)\b/i.test(prose)) return false;
+  return /[.!…。！]$/.test(prose) || words >= MIN_BARE_WORDS && !/^\s*(\*\*|__).*\1\s*$/.test(text);
+}
+function tableHeaders(text) {
+  const rows = extractClaimUnits(text, { blockquotes: "prose", keepInlineCode: true, skipTableHeader: true }).flatMap(
+    (u) => u.kind === "text" ? [u.text] : u.items
+  );
+  const kept = new Set(rows);
+  return new Set(claimUnitsOf(text).flatMap((u) => u.kind === "text" && !kept.has(u.text) ? [u.text.trim()] : []));
+}
 function uncitedTail(text) {
   let end = -1;
   let start2 = -1;
@@ -45968,7 +46169,7 @@ function uncitedTail(text) {
   const closed = /[.!?]["')\]*_]*\s*$/.test(text.slice(0, start2));
   const rest = text.slice(end);
   const tail = (closed ? rest : /^[\s\S]*?[.!?]["')\]*_]*\s+([\s\S]*)$/.exec(rest)?.[1] ?? "").trim();
-  return stripInlineCode(tail).trim().length >= MIN_CLAIM_LEN ? tail : void 0;
+  return isClaim(tail) ? tail : void 0;
 }
 var LITERAL = /* @__PURE__ */ new Set(["true", "false", "null", "undefined", "none", "this", "self", "void", "string", "number", "boolean", "object"]);
 function unseenNames(text, cited, known = "") {
@@ -45989,12 +46190,13 @@ function claimCoverage(text, _evidence) {
     if (u.kind === "text") sink.push(u.text);
     else for (const it of u.items) sink.push(it);
   }
+  const headers = tableHeaders(text);
   let counted = 0;
   let cited = 0;
   const uncited = [];
   for (const c2 of claims) {
     const trimmed = c2.trim();
-    if (stripInlineCode(trimmed).trim().length < MIN_CLAIM_LEN) continue;
+    if (!isClaim(trimmed, headers.has(trimmed))) continue;
     counted++;
     if (citationsIn(trimmed).length > 0) cited++;
     else if (uncited.length < 8) uncited.push(trimmed.slice(0, 160));
@@ -46003,7 +46205,7 @@ function claimCoverage(text, _evidence) {
   const unknownsWithCitations = [];
   for (const u of unknowns) {
     const trimmed = u.trim();
-    if (stripInlineCode(trimmed).trim().length < MIN_CLAIM_LEN) continue;
+    if (!isClaim(trimmed)) continue;
     declaredUnknowns++;
     if (citationsIn(trimmed).length > 0 && unknownsWithCitations.length < 5) unknownsWithCitations.push(trimmed.slice(0, 160));
   }
@@ -46011,11 +46213,16 @@ function claimCoverage(text, _evidence) {
 }
 
 // src/verify.ts
-import { existsSync as existsSync25, readFileSync as readFileSync33, writeFileSync as writeFileSync15 } from "fs";
+import { createHash as createHash8 } from "crypto";
+import { existsSync as existsSync25, readFileSync as readFileSync34 } from "fs";
 import { join as join51 } from "path";
 var VERIFY_MAX = LIMITS.verifyPairs;
 var VALID_VERDICTS = ["supported", "partial", "refuted", "unsupported"];
-var MIN_UNCITED_LEN = 25;
+function pairSig(p) {
+  const about = [p.claim.replace(/\s+/g, " ").trim(), p.evidenceId, p.ref, p.digest];
+  return createHash8("sha256").update(JSON.stringify(about)).digest("hex").slice(0, 16);
+}
+var pairKey = (p) => `${p.claimId}/${p.evidenceId}`;
 function claimStrings(text) {
   const out2 = [];
   for (const u of claimUnitsOf(text)) {
@@ -46030,9 +46237,12 @@ function buildWorklist(dir, opts = {}) {
   if (!existsSync25(evidencePath)) throw new Error(`No evidence.json in ${dir} \u2014 run \`ultradoc ask\` first.`);
   const evidence = readEvidence(evidencePath);
   const byId = new Map(evidence.map((e) => [e.id, e]));
-  const answerPath = resolveAnswerPath(dir, opts.answerFile);
-  if (!answerPath) throw new Error(`No ${opts.answerFile ?? "ANSWER.md or DOC.md"} in ${dir} \u2014 write the answer first.`);
-  const answer = readFileSync33(answerPath, "utf8");
+  let answer = opts.answerText;
+  if (answer === void 0) {
+    const answerPath = resolveAnswerPath(dir, opts.answerFile);
+    if (!answerPath) throw new Error(`No ${opts.answerFile ?? "ANSWER.md or DOC.md"} in ${dir} \u2014 write the answer first.`);
+    answer = readFileSync34(answerPath, "utf8");
+  }
   const pairs = [];
   const uncitedClaims = [];
   let claimNo = 0;
@@ -46041,13 +46251,13 @@ function buildWorklist(dir, opts = {}) {
     claimNo++;
     const claimId = `C${claimNo}`;
     if (!ids.length) {
-      if (stripInlineCode(claim).trim().length >= MIN_UNCITED_LEN) uncitedClaims.push({ claimId, claim: claim.trim().slice(0, 400) });
+      if (isClaim(claim)) uncitedClaims.push({ claimId, claim: claim.trim().slice(0, 400) });
       continue;
     }
     for (const id of ids) {
       const e = byId.get(id);
       if (!e) continue;
-      pairs.push({
+      const pair = {
         claimId,
         claim: claim.trim(),
         evidenceId: id,
@@ -46059,7 +46269,8 @@ function buildWorklist(dir, opts = {}) {
         digest: e.snippet || e.title || e.ref,
         ...e.source === "issue" || e.source === "pr" ? { crossCheck: true } : {},
         score: e.score
-      });
+      };
+      pairs.push({ ...pair, sig: pairSig(pair) });
     }
   }
   const max = Math.max(1, Math.floor(opts.maxVerify ?? VERIFY_MAX));
@@ -46071,11 +46282,13 @@ function runVerify(dir, opts = {}) {
   const { worklist, total, kept } = buildWorklist(dir, opts);
   const todo = {
     run: dir,
+    // The fold must compare the verdicts with the answer they were given for.
+    ...opts.answerFile ? { answerFile: opts.answerFile } : {},
     pairs: worklist.pairs.map((p) => ({ ...p, verdict: null, note: "" })),
     uncitedClaims: worklist.uncitedClaims
   };
-  writeFileSync15(join51(dir, "VERIFY.todo.json"), JSON.stringify(todo, null, 2));
-  writeFileSync15(join51(dir, "VERIFY.md"), renderWorklistMd(worklist, total, kept));
+  writeFileAtomic(join51(dir, "VERIFY.todo.json"), JSON.stringify(todo, null, 2));
+  writeFileAtomic(join51(dir, "VERIFY.md"), renderWorklistMd(worklist, total, kept));
   return worklist;
 }
 function renderWorklistMd(wl, total, kept) {
@@ -46083,7 +46296,7 @@ function renderWorklistMd(wl, total, kept) {
   out2.push(`# Verification worklist`);
   out2.push("");
   out2.push(
-    `For each pair, open the cited evidence and judge whether it **supports** the claim. In \`VERIFY.todo.json\`, set each \`verdict\` to one of supported \xB7 partial \xB7 refuted \xB7 unsupported, add a short \`note\`, save it (e.g. as \`verdicts.json\`), then run \`ultradoc verify --apply verdicts.json --run <dir>\`.`
+    `For each pair, open the cited evidence and judge whether it **supports** the claim. In \`VERIFY.todo.json\`, set each \`verdict\` to one of supported \xB7 partial \xB7 refuted \xB7 unsupported, add a short \`note\`, save it (e.g. as \`verdicts.json\`), then run \`ultradoc verify --apply verdicts.json --run <dir>\`. Keep each row's \`sig\`: it says which claim and evidence the verdict is about.`
   );
   if (wl.pairs.some((p) => p.crossCheck)) {
     out2.push("");
@@ -46095,7 +46308,7 @@ function renderWorklistMd(wl, total, kept) {
 _Showing ${kept} of ${total} pair(s) \u2014 capped at the highest-score evidence._`);
   out2.push("");
   for (const p of wl.pairs) {
-    out2.push(`## ${p.claimId} \xB7 ${p.evidenceId} (${p.source} \xB7 ${p.ref})${p.crossCheck ? " \xB7 \u26A0 cross-check" : ""}`);
+    out2.push(`## ${p.claimId} \xB7 ${p.evidenceId} (${p.source} \xB7 ${p.ref})${p.crossCheck ? " \xB7 \u26A0 cross-check" : ""} \xB7 sig ${p.sig}`);
     out2.push(`**Claim:** ${p.claim}`);
     const fence = fenceFor(p.digest);
     out2.push(`**Cited evidence:**`, "", fence, p.digest, fence, "");
@@ -46112,11 +46325,11 @@ _Showing ${kept} of ${total} pair(s) \u2014 capped at the highest-score evidence
   }
   return out2.join("\n");
 }
-function applyVerdicts(dir, verdictsPath) {
+function applyVerdicts(dir, verdictsPath, opts = {}) {
   if (!existsSync25(verdictsPath)) {
     throw new Error(`No verdicts file at ${verdictsPath} \u2014 adjudicate VERIFY.todo.json and save it as verdicts.json first.`);
   }
-  const raw = JSON.parse(readFileSync33(verdictsPath, "utf8"));
+  const raw = JSON.parse(readFileSync34(verdictsPath, "utf8"));
   const list = Array.isArray(raw) ? raw : Array.isArray(raw?.pairs) ? raw.pairs : Array.isArray(raw?.verdicts) ? raw.verdicts : [];
   if (list.length === 0) {
     throw new Error(`${verdictsPath}: no verdict rows found \u2014 expected a bare array, { pairs: [...] } or { verdicts: [...] } with at least one row.`);
@@ -46140,6 +46353,7 @@ function applyVerdicts(dir, verdictsPath) {
       ref: typeof v.ref === "string" ? v.ref : "",
       source: v.source,
       digest: typeof v.digest === "string" ? v.digest : "",
+      ...typeof v.sig === "string" ? { sig: v.sig } : {},
       verdict,
       note: typeof v.note === "string" ? v.note : ""
     });
@@ -46148,30 +46362,80 @@ function applyVerdicts(dir, verdictsPath) {
     throw new Error(`${verdictsPath}: ${problems.length} malformed row(s) \u2014 fix them and re-apply (fail-closed):
   - ${problems.join("\n  - ")}`);
   }
-  const result = reduceVerdicts(verdicts);
-  const answerSig = answerSignatureFor(dir);
-  const claims = expectedClaims(dir) ?? [...new Set(verdicts.map((v) => v.claimId))];
-  writeFileSync15(join51(dir, "VERIFY.json"), JSON.stringify({ ...result, verdicts, ...answerSig ? { answerSig } : {}, claims }, null, 2));
+  const answerFile = opts.answerFile ?? worklistAnswer(dir);
+  const bound = bindVerdicts(dir, verdicts, answerFile);
+  const result = reduceVerdicts(bound?.verdicts ?? verdicts);
+  if (!bound) {
+    result.ok = false;
+    result.unbound = true;
+  } else if (bound.beyondCap) result.beyondCap = bound.beyondCap;
+  const answerSig = answerSignatureFor(dir, answerFile);
+  const claims = [...new Set((bound?.verdicts ?? verdicts).map((v) => v.claimId))];
+  writeFileAtomic(
+    join51(dir, "VERIFY.json"),
+    JSON.stringify({ ...result, verdicts: bound?.verdicts ?? verdicts, ...answerSig ? { answerSig } : {}, claims }, null, 2)
+  );
   return result;
 }
-function expectedClaims(dir) {
+function worklistAnswer(dir) {
   try {
-    const todoPath = join51(dir, "VERIFY.todo.json");
-    if (!existsSync25(todoPath)) return null;
-    const todo = JSON.parse(readFileSync33(todoPath, "utf8"));
-    if (!Array.isArray(todo?.pairs)) return null;
-    return [...new Set(todo.pairs.map((p) => p.claimId))];
+    const name2 = JSON.parse(readFileSync34(join51(dir, "VERIFY.todo.json"), "utf8"))?.answerFile;
+    return typeof name2 === "string" ? name2 : void 0;
   } catch {
-    return null;
+    return void 0;
   }
 }
-function answerSignatureFor(dir) {
+function bindVerdicts(dir, rows, answerFile) {
+  let current2;
   try {
-    const answerPath = resolveAnswerPath(dir);
+    current2 = buildWorklist(dir, { answerFile, maxVerify: Number.MAX_SAFE_INTEGER }).worklist.pairs;
+  } catch {
+    return void 0;
+  }
+  const byKey2 = new Map(current2.map((p) => [pairKey(p), p]));
+  const stale = [];
+  const unsigned = [];
+  const verdicts = [];
+  for (const row of rows) {
+    const pair = byKey2.get(pairKey(row));
+    const seen = [row.sig, row.claim && row.digest ? pairSig(row) : void 0].filter((s) => s !== void 0);
+    if (!seen.length) unsigned.push(pairKey(row));
+    else if (!pair || seen.some((s) => s !== pair.sig)) stale.push(pairKey(row));
+    else verdicts.push({ ...pair, verdict: row.verdict, note: row.note });
+  }
+  const again = "re-run `verify`, judge the new worklist and apply that";
+  if (stale.length) {
+    throw new Error(
+      `${stale.length} verdict(s) were given for another claim text or other evidence (${stale.join(", ")}): the answer or the dossier changed since \u2014 ${again}.`
+    );
+  }
+  if (unsigned.length) {
+    throw new Error(
+      `${unsigned.length} verdict(s) do not say what they were given for (${unsigned.join(", ")}): copy each pair's \`sig\` from VERIFY.todo.json into its row.`
+    );
+  }
+  const judged = new Set(verdicts.map(pairKey));
+  const asked = /* @__PURE__ */ new Set([...buildWorklist(dir, { answerFile }).worklist.pairs.map(pairKey), ...worklistPairs(dir)]);
+  for (const pair of current2) {
+    if (asked.has(pairKey(pair)) && !judged.has(pairKey(pair))) verdicts.push({ ...pair, verdict: void 0, note: "" });
+  }
+  return { verdicts, beyondCap: current2.length - new Set(verdicts.map(pairKey)).size };
+}
+function worklistPairs(dir) {
+  try {
+    const todo = JSON.parse(readFileSync34(join51(dir, "VERIFY.todo.json"), "utf8"));
+    return Array.isArray(todo?.pairs) ? todo.pairs.map(pairKey) : [];
+  } catch {
+    return [];
+  }
+}
+function answerSignatureFor(dir, answerFile) {
+  try {
+    const answerPath = resolveAnswerPath(dir, answerFile);
     const evidencePath = join51(dir, "evidence.json");
     if (!answerPath || !existsSync25(evidencePath)) return null;
     const evidence = readEvidence(evidencePath);
-    return answerClaimSignature(readFileSync33(answerPath, "utf8"), evidence);
+    return answerClaimSignature(readFileSync34(answerPath, "utf8"), evidence);
   } catch {
     return null;
   }
@@ -46200,7 +46464,7 @@ function reduceVerdicts(verdicts) {
     }
   }
   return {
-    ok: failures.length === 0,
+    ok: failures.length === 0 && unadjudicated.length === 0,
     pairs: verdicts.length,
     adjudicated: verdicts.filter((v) => !!v.verdict).length,
     supported: counts.supported,
@@ -46221,7 +46485,12 @@ function formatVerifyReport(r) {
   if (r.unadjudicated.length) {
     lines.push(`  \u26A0 ${r.unadjudicated.length} claim(s) not fully adjudicated: ${r.unadjudicated.join(", ")}`);
   }
-  lines.push(r.ok ? `  \u2713 every claim is backed by a cited evidence item` : `  \u2717 some claims are refuted or unsupported`);
+  if (r.beyondCap)
+    lines.push(`  \u26A0 ${r.beyondCap} pair(s) past the worklist's cap were judged by nobody: re-run \`verify --max-verify ${r.pairs + r.beyondCap}\``);
+  if (r.unbound) lines.push(`  \u2717 no answer and evidence in this run to compare the verdicts with`);
+  else if (r.failures.length) lines.push(`  \u2717 some claims are refuted or unsupported`);
+  else if (!r.ok) lines.push(`  \u2717 not verified: some claims have not been judged`);
+  else lines.push(r.beyondCap ? `  \u2713 every claim judged is backed by a cited evidence item` : `  \u2713 every claim is backed by a cited evidence item`);
   return lines.join("\n");
 }
 
@@ -46256,7 +46525,7 @@ function pinnedClone(dir) {
   try {
     const metaPath = join52(dir, "meta.json");
     if (!existsSync26(metaPath)) return pin;
-    const meta = JSON.parse(readFileSync34(metaPath, "utf8"));
+    const meta = JSON.parse(readFileSync35(metaPath, "utf8"));
     pin.meta = meta;
     if (!meta.commit) return pin;
     pin.recordedRepoDir = meta.repoDir;
@@ -46271,7 +46540,8 @@ function pinnedClone(dir) {
     } else {
       pin.staleWarning = `dossier was built at ${meta.commit} but the tree is now at ${head} \u2014 line-anchored citations may have drifted; re-run \`ask\`.`;
     }
-  } catch {
+  } catch (e) {
+    pin.error = `meta.json is unreadable (${e.message}): the evidence cannot be checked against its source; re-run \`ask\`.`;
   }
   return pin;
 }
@@ -46300,6 +46570,7 @@ function snippetMatches(stored, fileLines, start2, end) {
   const ok = clipped && matched >= Math.ceil(total * REVALIDATION.SNIPPET_MATCH_MIN);
   return { ok, matched, total };
 }
+var NO_CLONE = "no pinned clone recorded in meta.json";
 var FILE_LOC_RE = /^(.+?):(\d+)(?:-(\d+))?$/;
 function revalidateEvidence(pin, evidence, errors, warnings) {
   const stats = { attempted: 0, validated: 0, failures: [] };
@@ -46307,7 +46578,7 @@ function revalidateEvidence(pin, evidence, errors, warnings) {
     (e) => (e.source === "code" || e.source === "docs") && !!e.location && !/^https?:\/\//.test(e.ref) && !/^https?:\/\//.test(e.location)
   );
   if (!pin.meta?.commit) {
-    stats.skipped = "no pinned clone recorded in meta.json";
+    stats.skipped = pin.meta?.repoDir ? "the source is not a git repository, so no commit pins the excerpts" : NO_CLONE;
     return stats;
   }
   if (!pin.repoDir) {
@@ -46353,7 +46624,7 @@ function revalidateEvidence(pin, evidence, errors, warnings) {
     }
     let lines;
     try {
-      lines = readFileSync34(abs, "utf8").split(/\r?\n/);
+      lines = readFileSync35(abs, "utf8").split(/\r?\n/);
     } catch (e) {
       fail2("missing-file", `file is unreadable (${e.message})`);
       continue;
@@ -46396,24 +46667,25 @@ function headingsOf(answer) {
   return out2;
 }
 function missingDocSections(dir, answerPath, answer) {
-  if (basename9(answerPath) !== "DOC.md") return void 0;
+  if (basename10(answerPath) !== "DOC.md") return void 0;
   const planPath = join52(dir, "DOC.plan.json");
   if (!existsSync26(planPath)) return void 0;
   let plan;
   try {
-    plan = JSON.parse(readFileSync34(planPath, "utf8"));
-  } catch {
-    return void 0;
+    plan = JSON.parse(readFileSync35(planPath, "utf8"));
+    if (!Array.isArray(plan?.sections)) throw new Error("no sections");
+  } catch (e) {
+    return `DOC.plan.json is unreadable (${e.message}): the planned sections cannot be checked. Re-run \`doc\`.`;
   }
   const headings = headingsOf(answer);
-  const missing = (plan.sections ?? []).map((s) => s.title).filter((title) => !headings.some((h) => h.includes(title.toLowerCase())));
+  const missing = plan.sections.map((s) => s.title).filter((title) => !headings.some((h) => h.includes(title.toLowerCase())));
   if (missing.length) return `DOC.md is missing planned section(s): ${missing.join(", ")}. Write each section from DOC.todo.md or drop it from the plan.`;
   return void 0;
 }
 function dossierRepoDir(dir) {
   let d = dir;
   for (let i2 = 0; i2 < 6; i2++) {
-    if (basename9(d) === ".ultradoc") return dirname13(d);
+    if (basename10(d) === ".ultradoc") return dirname13(d);
     const parent = dirname13(d);
     if (parent === d) break;
     d = parent;
@@ -46430,9 +46702,9 @@ function answerClaimSignature(answer, evidence) {
       parts2.push(`${text}::${[...new Set(ids)].sort().join(",")}`);
     }
   }
-  return createHash7("sha256").update(parts2.join("\n")).digest("hex").slice(0, 32);
+  return createHash9("sha256").update(parts2.join("\n")).digest("hex").slice(0, 32);
 }
-function applySemantic(dir, result, answer, evidence, allowUnverified = false, answerFile) {
+function applySemantic(dir, result, answer, evidence, { allowUnverified = false, strict = false }) {
   const p = join52(dir, "VERIFY.json");
   const unverified = (what) => {
     const fix = "run `verify` then `verify --apply <verdicts.json>` first";
@@ -46449,7 +46721,7 @@ function applySemantic(dir, result, answer, evidence, allowUnverified = false, a
   }
   let sem;
   try {
-    sem = JSON.parse(readFileSync34(p, "utf8"));
+    sem = JSON.parse(readFileSync35(p, "utf8"));
   } catch (e) {
     unverified(`VERIFY.json is unreadable (${e.message})`);
     return;
@@ -46469,14 +46741,18 @@ function applySemantic(dir, result, answer, evidence, allowUnverified = false, a
     );
     return;
   }
-  const pairKey = (p2) => `${p2.claimId}/${p2.evidenceId}`;
   let expectedPairs;
   let currentPairs;
   try {
-    expectedPairs = buildWorklist(dir, { answerFile }).worklist.pairs.map(pairKey);
-    currentPairs = new Set(buildWorklist(dir, { answerFile, maxVerify: Number.MAX_SAFE_INTEGER }).worklist.pairs.map(pairKey));
+    expectedPairs = buildWorklist(dir, { answerText: answer }).worklist.pairs.map(pairKey);
+    currentPairs = new Map(buildWorklist(dir, { answerText: answer, maxVerify: Number.MAX_SAFE_INTEGER }).worklist.pairs.map((p2) => [pairKey(p2), p2.sig]));
   } catch {
     unverified("the current claim/evidence worklist cannot be derived");
+    return;
+  }
+  const moved = sem.verdicts.filter((v) => v && currentPairs.has(pairKey(v)) && v.sig !== currentPairs.get(pairKey(v))).map(pairKey);
+  if (moved.length) {
+    unverified(`the evidence changed since \`verify --apply\`, or the verdict does not say what it was given on (${[...new Set(moved)].join(", ")})`);
     return;
   }
   if (expectedPairs.length) {
@@ -46497,19 +46773,20 @@ function applySemantic(dir, result, answer, evidence, allowUnverified = false, a
     unverified("VERIFY.json contains rows but 0 adjudicated verdicts \u2014 the support gate never engaged (re-run verify --apply with valid verdict tokens)");
     return;
   }
-  if (!reduced.ok) {
+  if (reduced.failures.length) {
     result.ok = false;
     result.errors.push(`Semantic verification failed: ${reduced.failures.length} claim(s) refuted or unsupported by their cited evidence (see VERIFY.json).`);
   }
-  if (reduced.unadjudicated?.length) {
-    result.warnings.push(`${reduced.unadjudicated.length} claim(s) not fully adjudicated by verify.`);
-  }
+  if (reduced.unadjudicated.length) unverified(`${reduced.unadjudicated.length} claim(s) not fully adjudicated by verify`);
   const judged = new Set(currentVerdicts.filter((v) => v.verdict).map(pairKey));
-  const unjudged = [...currentPairs].filter((p2) => !judged.has(p2)).length;
+  const unjudged = [...currentPairs.keys()].filter((p2) => !judged.has(p2)).length;
   if (unjudged > reduced.pairs - reduced.adjudicated) {
-    result.warnings.push(
-      `${unjudged} of ${currentPairs.size} cited claim/evidence pair(s) were never judged: verify stops at ${VERIFY_MAX}. Re-run \`verify --max-verify ${currentPairs.size}\`, or split the answer.`
-    );
+    result.semantic.beyondCap = unjudged;
+    const msg = `${unjudged} of ${currentPairs.size} cited claim/evidence pair(s) were never judged: verify stops at ${VERIFY_MAX}. Re-run \`verify --max-verify ${currentPairs.size}\`, or split the answer.`;
+    if (strict && !allowUnverified) {
+      result.ok = false;
+      result.errors.push(msg);
+    } else result.warnings.push(msg);
   }
 }
 function checkRun(dir, opts = {}) {
@@ -46555,7 +46832,7 @@ function checkRun(dir, opts = {}) {
       warnings: []
     };
   }
-  const answer = opts.answerText ?? readFileSync34(answerPath, "utf8");
+  const answer = opts.answerText ?? readFileSync35(answerPath, "utf8");
   const ids = new Set(evidence.map((e) => e.id));
   const refs = new Set(evidence.map((e) => e.ref));
   const { tokens: citations, fencedOnly } = collectCitationTokens(answer);
@@ -46569,7 +46846,7 @@ function checkRun(dir, opts = {}) {
   const uncited = evidence.map((e) => e.id).filter((id) => !citedIds.has(id));
   const coverage2 = claimCoverage(answer, evidence);
   if (citations.length === 0) {
-    errors.push(`${basename9(answerPath)} contains no citations \u2014 a grounded answer must cite evidence ids like [E1].`);
+    errors.push(`${basename10(answerPath)} contains no citations \u2014 a grounded answer must cite evidence ids like [E1].`);
   }
   if (dangling.length) {
     errors.push(`Dangling citation(s) not in evidence.json: ${dangling.join(", ")}`);
@@ -46642,6 +46919,12 @@ function checkRun(dir, opts = {}) {
     warnings.push(`${uncited.length} evidence item(s) were not cited (informational).`);
   }
   if (pin.staleWarning) warnings.push(pin.staleWarning);
+  if (pin.error) errors.push(pin.error);
+  if (opts.answerText === void 0 && pin.meta && statSync18(answerPath).mtimeMs < Date.parse(pin.meta.builtAt)) {
+    warnings.push(
+      `${basename10(answerPath)} is older than the evidence beside it: its [E#] ids may name other excerpts than the ones it was written from. Read it again against EVIDENCE.md.`
+    );
+  }
   const revalidation = revalidateEvidence(pin, evidence, errors, warnings);
   const result = {
     ok: errors.length === 0,
@@ -46655,7 +46938,7 @@ function checkRun(dir, opts = {}) {
     fencedOnly,
     revalidation
   };
-  if (opts.semantic) applySemantic(dir, result, answer, evidence, opts.allowUnverified, opts.answerFile);
+  if (opts.semantic) applySemantic(dir, result, answer, evidence, opts);
   return result;
 }
 function formatCheckReport(r, dir) {
@@ -46669,7 +46952,7 @@ function formatCheckReport(r, dir) {
   if (r.revalidation) {
     const v = r.revalidation;
     if (v.skipped) {
-      if (v.skipped !== "no pinned clone recorded in meta.json") lines.push(`  evidence:  re-validation skipped (${v.skipped})`);
+      if (v.skipped !== NO_CLONE) lines.push(`  evidence:  re-validation skipped (${v.skipped})`);
     } else if (v.attempted > 0) {
       lines.push(`  evidence:  re-validated ${v.validated}/${v.attempted} code/docs excerpt(s) against the pinned clone`);
     }
@@ -46681,7 +46964,8 @@ function formatCheckReport(r, dir) {
   }
   for (const e of r.errors) lines.push(`  \u2717 ${e}`);
   for (const w of r.warnings) lines.push(`  \u26A0 ${w}`);
-  lines.push(r.ok ? `  \u2713 answer is grounded \u2014 every citation resolves to evidence` : `  \u2717 answer is NOT grounded`);
+  const unread = r.revalidation?.skipped && r.revalidation.skipped !== NO_CLONE ? "; the excerpts were NOT compared with their source" : "";
+  lines.push(r.ok ? `  \u2713 answer is grounded \u2014 every citation resolves to evidence${unread}` : `  \u2717 answer is NOT grounded`);
   return lines.join("\n");
 }
 
@@ -46921,14 +47205,15 @@ function traceEvidence(ctx, name2, asked = {}) {
 }
 
 // src/cache.ts
-import { existsSync as existsSync27, readdirSync as readdirSync5, rmSync as rmSync8, statSync as statSync17 } from "fs";
+import { existsSync as existsSync27, readdirSync as readdirSync7, rmdirSync as rmdirSync3, rmSync as rmSync10, statSync as statSync19 } from "fs";
 import { join as join54 } from "path";
 var STAGING_DIR = ".partial";
+var OWN_FILES = { [PAGES_DIR]: /\.v\d+-[a-z]+\.txt$/, [MODELS_DIR]: /^model\.json$/ };
 function dirSize(dir) {
   let total = 0;
   let entries;
   try {
-    entries = readdirSync5(dir);
+    entries = readdirSync7(dir);
   } catch {
     return 0;
   }
@@ -46936,7 +47221,7 @@ function dirSize(dir) {
     const p = join54(dir, name2);
     let st;
     try {
-      st = statSync17(p);
+      st = statSync19(p);
     } catch {
       continue;
     }
@@ -46948,11 +47233,12 @@ function dirSize(dir) {
 function cacheStatus() {
   const root = cacheRoot();
   const repos = [];
+  const foreign = [];
   let slugs = [];
   try {
-    slugs = readdirSync5(root).filter((n) => {
+    slugs = readdirSync7(root).filter((n) => {
       try {
-        return statSync17(join54(root, n)).isDirectory();
+        return statSync19(join54(root, n)).isDirectory();
       } catch {
         return false;
       }
@@ -46960,8 +47246,12 @@ function cacheStatus() {
   } catch {
   }
   for (const slug of slugs) {
-    if (slug === "compose" || slug === PAGES_DIR || slug === MODELS_DIR || slug === STAGING_DIR) continue;
+    if (slug === "compose" || slug === PAGES_DIR || slug === MODELS_DIR || slug === STAGING_DIR || slug === KEPT_DIR) continue;
     const dir = join54(root, slug);
+    if (!isOwnClone(dir)) {
+      foreign.push(slug);
+      continue;
+    }
     repos.push({ slug, dir, bytes: dirSize(dir), commit: headCommit2(dir) });
   }
   repos.sort((a, b) => b.bytes - a.bytes);
@@ -46970,16 +47260,19 @@ function cacheStatus() {
     repos,
     totalBytes: repos.reduce((s, r) => s + r.bytes, 0),
     pagesBytes: dirSize(join54(root, PAGES_DIR)),
-    modelsBytes: dirSize(join54(root, MODELS_DIR))
+    modelsBytes: dirSize(join54(root, MODELS_DIR)),
+    keptBytes: dirSize(join54(root, KEPT_DIR)),
+    foreign
   };
 }
 function cleanRepoCache(opts) {
   const root = cacheRoot();
   const removed = [];
   if (opts.all) {
-    for (const r of cacheStatus().repos) {
+    const { repos, foreign } = cacheStatus();
+    for (const r of repos) {
       try {
-        rmSync8(r.dir, { recursive: true, force: true });
+        rmSync10(r.dir, { recursive: true, force: true });
         removed.push(r.slug);
       } catch {
       }
@@ -46987,23 +47280,30 @@ function cleanRepoCache(opts) {
     for (const extra of [PAGES_DIR, MODELS_DIR, STAGING_DIR]) {
       const dir = join54(root, extra);
       if (!existsSync27(dir)) continue;
+      const own = OWN_FILES[extra];
       try {
-        rmSync8(dir, { recursive: true, force: true });
-        removed.push(extra);
+        if (!own) rmSync10(dir, { recursive: true, force: true });
+        else {
+          for (const name2 of readdirSync7(dir)) if (own.test(name2)) rmSync10(join54(dir, name2));
+          if (!readdirSync7(dir).length) rmdirSync3(dir);
+          else foreign.push(extra);
+        }
+        if (!existsSync27(dir)) removed.push(extra);
       } catch {
       }
     }
-    return { removed };
+    return { removed, kept: foreign };
   }
   if (opts.repo) {
-    const slug = resolveRepo(opts.repo).slug;
+    const slug = targetRepo(opts.repo).slug;
     const dir = join54(root, slug);
     if (existsSync27(dir)) {
-      rmSync8(dir, { recursive: true, force: true });
+      if (!isOwnClone(dir)) return { removed, kept: [slug] };
+      rmSync10(dir, { recursive: true, force: true });
       removed.push(slug);
     }
   }
-  return { removed };
+  return { removed, kept: [] };
 }
 function formatCacheStatus(s) {
   const mb = (b) => (b / (1024 * 1024)).toFixed(1) + " MB";
@@ -47016,6 +47316,8 @@ function formatCacheStatus(s) {
   if (s.modelsBytes > 0) {
     lines.push(`  ${MODELS_DIR}/  ${mb(s.modelsBytes)} (static embedding model; \`cache clean --all\` drops it, \`semantic pull\` re-downloads)`);
   }
+  if (s.keptBytes > 0) lines.push(`  ${KEPT_DIR}/  ${mb(s.keptBytes)} (folders found where a clone had to go; yours to read and delete)`);
+  if (s.foreign.length) lines.push(`  not made by ultradoc, left alone: ${s.foreign.join(", ")}`);
   return lines.join("\n");
 }
 
@@ -47065,10 +47367,11 @@ var VERIFY_SCHEMA = {
       type: "array",
       items: {
         type: "object",
-        required: ["claimId", "evidenceId", "verdict", "note"],
+        required: ["claimId", "evidenceId", "sig", "verdict", "note"],
         properties: {
           claimId: { type: "string" },
           evidenceId: { type: "string" },
+          sig: { type: "string", description: "the pair's `sig`, copied: it says which claim text and evidence the verdict is about" },
           verdict: { enum: ["supported", "partial", "refuted", "unsupported"] },
           note: { type: "string", description: "one line grounded in the digest/current source you read" }
         }
@@ -47121,7 +47424,7 @@ ${footer}`,
 
 You are an adversarial skeptic verifying that an ultradoc answer's citations actually SUPPORT its claims. Default to disbelief: the cited evidence must back the claim, not merely mention its keywords.
 
-Worklist: \`${join55(runAbs, "VERIFY.todo.json")}\` (an object with \`pairs[]\`; each pair has \`claimId\`, \`claim\`, \`evidenceId\`, \`ref\`, \`source\`, \`digest\`, and sometimes \`crossCheck: true\`). Handle ONLY the pairs whose \`<claimId>:<evidenceId>\` id is named in your prompt (\`ITEMS=<id,\u2026>\`).
+Worklist: \`${join55(runAbs, "VERIFY.todo.json")}\` (an object with \`pairs[]\`; each pair has \`claimId\`, \`claim\`, \`evidenceId\`, \`sig\`, \`ref\`, \`source\`, \`digest\`, and sometimes \`crossCheck: true\`). Handle ONLY the pairs whose \`<claimId>:<evidenceId>\` id is named in your prompt (\`ITEMS=<id,\u2026>\`).
 
 For EACH of your pairs:
 
@@ -47135,7 +47438,7 @@ For EACH of your pairs:
 3. A pair flagged \`crossCheck\` (\u26A0 cross-check in VERIFY.md) is grounded in an issue or PR \u2014 a tracker thread describes behavior at a point in time. Judge it against the CURRENT code: if the current source contradicts the claim, mark it \`refuted\`; if the behavior changed later, mark it \`partial\` and demand a temporal qualifier citing the fixing release. Never present stale tracker behavior as current just because the claim is faithful to the thread.
 4. \`note\` is REQUIRED \u2014 one line grounded in what you read (quote or paraphrase the decisive text).
 
-Return (structured output): \`{ "verdicts": [{ "claimId", "evidenceId", "verdict", "note" }] }\` \u2014 your ITEMS only.
+Return (structured output): \`{ "verdicts": [{ "claimId", "evidenceId", "sig", "verdict", "note" }] }\` \u2014 your ITEMS only. Copy \`sig\` from the pair: \`verify --apply\` refuses a verdict that does not say what it was given for.
 ${footer}`,
     "section-writer": `# Contract: section-writer
 
@@ -47235,7 +47538,7 @@ function emitOrchestration(runDir2, engineAbs, opts = {}) {
 }
 
 // src/mcp/handlers.ts
-import { existsSync as existsSync28, readFileSync as readFileSync35, realpathSync as realpathSync9, statSync as statSync18 } from "fs";
+import { existsSync as existsSync28, readFileSync as readFileSync36, realpathSync as realpathSync10, statSync as statSync20 } from "fs";
 import { isAbsolute as isAbsolute12, resolve as resolve14, sep as sep11 } from "path";
 
 // src/repo-lock.ts
@@ -47295,6 +47598,7 @@ function askOptions(args2, defaults, opts = {}) {
   if (out2 !== void 0 && !isAbsolute12(out2)) throw new ToolError("`out` must be an absolute path.");
   const docsUrl = str3(args2.docs_url);
   if (docsUrl !== void 0 && !/^https?:\/\//i.test(docsUrl)) throw new ToolError("`docs_url` must be an absolute http(s) URL.");
+  refuseUserinfo("`docs_url`", docsUrl);
   return {
     repo: requiredRepo(args2, defaults),
     question: opts.question ?? str3(args2.question) ?? "",
@@ -47336,14 +47640,14 @@ function ensureGrammarsWarm() {
   });
 }
 function errMessage3(e) {
-  return e instanceof Error ? e.message : String(e);
+  return withoutUserinfo(e instanceof Error ? e.message : String(e));
 }
 function within2(path, root) {
   return path === root || path.startsWith(root + sep11);
 }
 function safeRealpath(p) {
   try {
-    return realpathSync9(p);
+    return realpathSync10(p);
   } catch {
     return void 0;
   }
@@ -47355,7 +47659,7 @@ async function callTool2(name2, args2, defaults = {}) {
   }
   if (REPO_FREE_TOOLS.has(name2)) return outcome2(name2, await callRepoFree(name2, args2));
   const repo = requiredRepo(args2, defaults);
-  const slug = resolveRepo(repo).slug;
+  const slug = targetRepo(repo).slug;
   const notes = await ensureGrammarsWarm();
   return withRepoLock(slug, async () => outcome2(name2, await callRepoTool(name2, args2, defaults, notes)));
 }
@@ -47497,11 +47801,11 @@ async function handleSymbol(args2, defaults, warmNotes2) {
 async function handleRead(args2, defaults) {
   const rel2 = requiredStr(args2, "path", "a repo-relative path, or an absolute path inside the clone or ultradoc's cache.");
   const ctx = await context(askOptions(args2, defaults, { question: "" }));
-  const root = realpathSync9(ctx.repoDir);
+  const root = realpathSync10(ctx.repoDir);
   const target = isAbsolute12(rel2) ? rel2 : resolve14(root, rel2);
   let real;
   try {
-    real = realpathSync9(target);
+    real = realpathSync10(target);
   } catch {
     throw new ToolError(`No such file in ${ctx.repoRef.raw}: ${rel2}`);
   }
@@ -47513,7 +47817,7 @@ async function handleRead(args2, defaults) {
   }
   let stat2;
   try {
-    stat2 = statSync18(real);
+    stat2 = statSync20(real);
   } catch {
     throw new ToolError(`No such file in ${ctx.repoRef.raw}: ${rel2}`);
   }
@@ -47529,7 +47833,7 @@ async function handleRead(args2, defaults) {
       `${rel2} is ${stat2.size} bytes, over the ${LIMITS.maxFileBytes}-byte whole-file cap \u2014 pass start_line/end_line and the window will be returned.`
     );
   }
-  const lines = readFileSync35(real, "utf8").split("\n");
+  const lines = readFileSync36(real, "utf8").split("\n");
   if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
   const total = lines.length;
   const start2 = Math.max(1, Math.trunc(num3(args2.start_line) ?? 1));
@@ -47551,6 +47855,7 @@ async function handleFetch(args2) {
   if (!urls || urls.length === 0) throw new ToolError("`urls` is required \u2014 an array of absolute http(s) URLs.");
   const bad = urls.find((u) => !/^https?:\/\//i.test(u));
   if (bad) throw new ToolError(`\`urls\` must be absolute http(s) URLs \u2014 got "${bad}".`);
+  for (const u of urls) refuseUserinfo("`urls`", u);
   const perSource = num3(args2.per_source);
   if (perSource !== void 0 && perSource <= 0) throw new ToolError("`per_source` must be greater than 0.");
   const question = str3(args2.question) ?? "";
@@ -47608,7 +47913,7 @@ function handleCacheClean(args2) {
   const all = bool(args2.all);
   const repo = str3(args2.repo);
   if (!all && !repo) throw new ToolError("Pass `repo` to drop one cache entry, or `all: true` to drop every one.");
-  return { ...cleanRepoCache({ all, repo }), all, repo };
+  return { ...cleanRepoCache({ all, repo }), all, repo: repo && withoutUserinfo(repo) };
 }
 
 // src/mcp/tools.ts
@@ -48048,7 +48353,9 @@ Commands:
              --semantic also gates on verify's verdicts and FAILS when no
              VERIFY.json exists (--allow-unverified downgrades to a warning).
   verify     Emit a claim\u2194evidence worklist for adversarial support-checking,
-             then (--apply <verdicts.json>) gate on refuted/unsupported claims.
+             then (--apply <verdicts.json>) gate on claims that are refuted,
+             unsupported or not judged. A verdict counts only for the claim text
+             and evidence it was given on.
   orchestrate  Emit the run's multi-agent orchestration from its CURRENT
              worklists (drill-plan.json, VERIFY.todo.json, DOC.plan.json):
              the agents/<role>.md dispatch contracts any host's subagents can
@@ -48067,6 +48374,8 @@ Commands:
              web result) is cleaned into main-content markdown instead of being
              regex-stripped; when it is down, extraction silently falls back.
   cache      Inspect (status) or clear (clean) the persistent clone/index cache.
+             A clone goes with the runs and answers kept under its .ultradoc/.
+             A folder ultradoc did not clone is never removed.
   mcp        Serve ultradoc over the Model Context Protocol, so any MCP client
              (Claude Code, Codex, OpenCode, Cursor\u2026) calls it as typed tools
              instead of shelling out: ultradoc_search, ultradoc_read,
@@ -48076,6 +48385,8 @@ Commands:
 
 Options:
   --repo <url|path>    Any git URL or a local checkout              (required)
+                       A user and password in the URL go to git alone, never
+                       to an argument, the dossier or the output
   --q, --question <s>  The question to answer                       (required for ask/drill)
   --sources <list>     code,issues,prs,docs,releases,history,discussions,web,so
                                                      (default: code,issues,prs,docs)
@@ -48100,10 +48411,13 @@ Options:
   --out <dir>          Dossier output dir   (default: <clone>/.ultradoc/runs/<id>)
   --run <dir>          For 'check'/'verify': the dossier dir to validate (also --out)
                        For a drill (code, issues, symbol, web, trace\u2026): add what
-                       it finds to that run, under ids the answer can cite
+                       it finds to that run, under ids the answer can cite. The
+                       run's --package applies, and another one is refused
   --answer <file>      For 'check'/'verify': answer file to validate inside --run
                                        (default: ANSWER.md, else DOC.md)
   --max-verify <n>     For 'verify': cap how many claim\u2194evidence pairs to emit  (default: 40)
+                       Pairs past it stay unjudged, which 'check --semantic
+                       --strict' refuses
   --phase <name>       For 'orchestrate': emit one phase only \u2014 drill | verify | doc
                        (exit 2 when its worklist does not exist yet)
   --eco                For 'orchestrate': emit only RUNBOOK.md + agents/*.md \u2014 the
@@ -48137,6 +48451,12 @@ Grounding:
     ultradoc check --run <dossier-dir>
   It fails if any citation does not resolve to retrieved evidence, or if too much
   prose is uncited \u2014 the mechanical guard against answering from memory.
+
+Exit codes:
+  0  done; for 'check' and 'verify --apply', the gate passed. A source that could
+     not be reached is named in the notes (with --json, a drill's go to stderr).
+  1  the gate did not pass, a value is wrong, or nothing could be retrieved from
+  2  an option the command does not take, or an 'orchestrate' phase not ready
 
 Environment (all optional, keyless by default):
   GITHUB_TOKEN               Raise the GitHub REST rate limit on the keyless fallback.
@@ -48196,8 +48516,7 @@ var VALUE_FLAGS2 = /* @__PURE__ */ new Set([
   "max-evidence",
   "max-chars",
   "semantic-tier",
-  // `mcp` only. The flag sets are global, so these are accepted (and ignored)
-  // on every command — the same as --phase and --list already are.
+  // `mcp` only.
   "transport",
   "port",
   "bind",
@@ -48205,10 +48524,51 @@ var VALUE_FLAGS2 = /* @__PURE__ */ new Set([
   "max-response-bytes"
 ]);
 var BOOL_FLAGS = /* @__PURE__ */ new Set(["semantic", "json", "refresh", "strict", "all", "allow-unverified", "eco", "list", "allow-remote", "allow-write"]);
-function fail(message) {
-  process.stderr.write(`ultradoc: ${message}
+var RETRIEVAL = [
+  "repo",
+  "q",
+  "question",
+  "ref",
+  "package",
+  "docs-url",
+  "web-engine",
+  "firecrawl",
+  "per-source",
+  "semantic",
+  "semantic-tier",
+  "refresh",
+  "json",
+  "out"
+];
+var DRILL2 = [...RETRIEVAL, "run"];
+var COMMAND_FLAGS2 = {
+  ask: [...RETRIEVAL, "sources"],
+  code: DRILL2,
+  issues: DRILL2,
+  prs: DRILL2,
+  docs: DRILL2,
+  releases: DRILL2,
+  history: DRILL2,
+  discussions: DRILL2,
+  so: DRILL2,
+  web: [...DRILL2, "url"],
+  symbol: [...DRILL2, "name"],
+  trace: [...DRILL2, "name", "max-depth", "max-symbols", "max-evidence", "max-chars"],
+  overview: ["repo", "ref", "package", "refresh", "json", "out"],
+  doc: [...RETRIEVAL.filter((f) => f !== "q" && f !== "question"), "sources"],
+  index: ["repo", "ref", "package", "semantic", "refresh", "json"],
+  check: ["run", "out", "strict", "coverage-min", "semantic", "allow-unverified", "answer", "json"],
+  verify: ["run", "out", "apply", "answer", "max-verify", "json"],
+  orchestrate: ["run", "out", "phase", "eco", "list"],
+  semantic: ["refresh"],
+  firecrawl: [],
+  cache: ["all", "repo", "json"],
+  mcp: ["repo", "transport", "port", "bind", "allow-origin", "allow-remote", "allow-write", "max-response-bytes"]
+};
+function fail(message, code = 1) {
+  process.stderr.write(`ultradoc: ${withoutUserinfo(message)}
 `);
-  process.exit(1);
+  process.exit(code);
 }
 function oneOf(name2, value, allowed) {
   if (!allowed.includes(value)) {
@@ -48226,10 +48586,10 @@ function parseWebEngine(value) {
 function parseCli(argv) {
   let parsed2;
   try {
-    parsed2 = parseArgs(argv, { commands: COMMANDS, valueFlags: VALUE_FLAGS2, boolFlags: BOOL_FLAGS });
+    parsed2 = parseArgs(argv, { commands: COMMANDS, valueFlags: VALUE_FLAGS2, boolFlags: BOOL_FLAGS, commandFlags: COMMAND_FLAGS2 });
   } catch (e) {
     if (!(e instanceof UsageError)) throw e;
-    fail(e.message);
+    fail(e.message, /does not apply to/.test(e.message) ? 2 : 1);
   }
   if (parsed2.kind === "help") {
     process.stdout.write(HELP2);
@@ -48250,6 +48610,7 @@ function parseSources(s) {
 function buildAskOptions(p, opts = {}) {
   const repo = p.values.repo;
   if (!repo) fail("missing --repo <url|path>");
+  for (const option of ["docs-url", "url"]) refuseUserinfo(`--${option}`, p.values[option]);
   const question = p.values.q ?? p.values.question ?? "";
   if (opts.requireQuestion !== false && !question) fail('missing --q "<question>"');
   const sources = p.values.sources ? parseSources(p.values.sources) : DEFAULT_SOURCES;
@@ -48279,6 +48640,10 @@ function printEvidence(p, evidence, meta) {
   const out2 = p.values.out;
   const items = p.values.run ? addToRun(p, evidence, meta) : evidence;
   if (p.bools.has("json")) {
+    for (const note of meta.notes) process.stderr.write(`ultradoc: note: ${note}
+`);
+    if (out2) process.stderr.write(`ultradoc: ${evidence.length} evidence item(s) \u2192 ${writeDossier(out2, evidence, meta).dir}
+`);
     process.stdout.write(JSON.stringify(items, null, 2) + "\n");
     return;
   }
@@ -48298,8 +48663,26 @@ function printEvidence(p, evidence, meta) {
   }
   process.stdout.write(renderEvidenceMarkdown(evidence, meta, false) + "\n");
 }
+function drillTarget(p) {
+  if (p.values.out) {
+    if (p.values.run) fail("--run adds to an existing dossier and --out writes a new one: pass one of them");
+    const out2 = resolve15(p.values.out);
+    assertDossierDir(out2);
+    return { ...p, values: { ...p.values, out: out2 } };
+  }
+  if (!p.values.run || p.values.package) return p;
+  let pkg;
+  try {
+    pkg = JSON.parse(readFileSync37(join56(resolve15(p.values.run), "meta.json"), "utf8")).pkg;
+  } catch {
+    return p;
+  }
+  if (typeof pkg !== "string") return p;
+  process.stderr.write(`ultradoc: limited to package ${pkg}, like the run
+`);
+  return { ...p, values: { ...p.values, package: pkg } };
+}
 function addToRun(p, evidence, meta) {
-  if (p.values.out) fail("--run adds to an existing dossier and --out writes a new one: pass one of them");
   const dir = resolve15(p.values.run);
   const { items, added } = appendToRun(dir, evidence, meta);
   process.stderr.write(`ultradoc: ${added} evidence item(s) added to ${dir}, ${items.length - added} already there; cite the ids printed here.
@@ -48324,7 +48707,8 @@ var INDEXING_COMMANDS = /* @__PURE__ */ new Set([
   "index"
 ]);
 async function run2(argv = process.argv.slice(2)) {
-  const p = parseCli(argv);
+  const parsed2 = parseCli(argv);
+  const p = COMMAND_FLAGS2[parsed2.command]?.includes("run") && INDEXING_COMMANDS.has(parsed2.command) ? drillTarget(parsed2) : parsed2;
   if (p.command && INDEXING_COMMANDS.has(p.command)) await warmGrammars({ label: "ultradoc" });
   switch (p.command) {
     case "ask": {
@@ -48376,6 +48760,7 @@ async function run2(argv = process.argv.slice(2)) {
         host: ctx.repoRef.host,
         ref: opts.ref,
         commit: ctx.index.commit,
+        pkg: ctx.scopePkg?.name,
         // Carried so a dossier written with --out can be re-validated against
         // the pinned clone, exactly like an `ask` run. Without it `check` warns
         // that it cannot re-check the cited snippets and passes anyway.
@@ -48462,7 +48847,7 @@ async function run2(argv = process.argv.slice(2)) {
         const evidence2 = assignIds2([{ source: "web", items, notes: notes2 }]);
         const meta2 = {
           question: q,
-          repo: opts.repo,
+          repo: targetRepo(opts.repo).raw,
           host: "web",
           sources: ["web"],
           semantic: false,
@@ -48480,6 +48865,7 @@ async function run2(argv = process.argv.slice(2)) {
         host: ctx.repoRef.host,
         ref: opts.ref,
         commit: ctx.index.commit,
+        pkg: ctx.scopePkg?.name,
         // Carried so a dossier written with --out can be re-validated against
         // the pinned clone, exactly like an `ask` run.
         repoDir: ctx.repoDir,
@@ -48494,6 +48880,7 @@ async function run2(argv = process.argv.slice(2)) {
     }
     case "overview": {
       const opts = buildAskOptions(p, { requireQuestion: false });
+      if (opts.out) assertOverviewFile(opts.out);
       const ctx = await buildContext(opts);
       const r = ensureOverview(ctx.index, ctx.repoRef, ctx.repoDir, {
         refresh: opts.refresh,
@@ -48611,7 +48998,7 @@ async function run2(argv = process.argv.slice(2)) {
       if (!dir) fail("missing --run <dossier-dir>");
       const rdir = resolve15(dir);
       if (p.values.apply) {
-        const result = applyVerdicts(rdir, resolve15(rdir, p.values.apply));
+        const result = applyVerdicts(rdir, resolve15(rdir, p.values.apply), { answerFile: p.values.answer });
         if (p.bools.has("json")) process.stdout.write(JSON.stringify(result, null, 2) + "\n");
         else process.stdout.write(formatVerifyReport(result) + "\n");
         if (!result.ok) process.exit(1);
@@ -48637,7 +49024,7 @@ async function run2(argv = process.argv.slice(2)) {
         process.stderr.write("ultradoc orchestrate: --run <dir> is required (the run dir holding the worklists).\n");
         process.exit(2);
       }
-      const engineAbs = realpathSync10(fileURLToPath4(import.meta.url));
+      const engineAbs = realpathSync11(fileURLToPath4(import.meta.url));
       if (p.bools.has("list")) {
         if (!existsSync29(dir)) {
           process.stderr.write(`ultradoc orchestrate: run dir not found: ${dir}.
@@ -48723,8 +49110,10 @@ async function run2(argv = process.argv.slice(2)) {
       }
       if (action === "clean") {
         if (!p.bools.has("all") && !p.values.repo) fail("cache clean needs --all or --repo <url|path>");
-        const { removed } = cleanRepoCache({ all: p.bools.has("all"), repo: p.values.repo });
+        const { removed, kept } = cleanRepoCache({ all: p.bools.has("all"), repo: p.values.repo });
         process.stdout.write(`ultradoc: removed ${removed.length} cached repo(s)${removed.length ? ": " + removed.join(", ") : ""}
+`);
+        if (kept.length) process.stdout.write(`ultradoc: left in place, not a clone made by ultradoc: ${kept.join(", ")}
 `);
         return;
       }
@@ -48788,7 +49177,7 @@ function invokedAsThisModule() {
   if (argv1 === void 0) return false;
   const modulePath = fileURLToPath4(import.meta.url);
   try {
-    if (realpathSync10(argv1) === realpathSync10(modulePath)) return true;
+    if (realpathSync11(argv1) === realpathSync11(modulePath)) return true;
   } catch {
   }
   return import.meta.url === pathToFileURL4(argv1).href;
@@ -48799,6 +49188,7 @@ if (invokedAsThisModule()) {
 export {
   BOOL_FLAGS,
   COMMANDS,
+  COMMAND_FLAGS2 as COMMAND_FLAGS,
   HELP2 as HELP,
   VALUE_FLAGS2 as VALUE_FLAGS,
   parseCli,

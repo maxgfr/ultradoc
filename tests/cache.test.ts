@@ -23,8 +23,11 @@ afterEach(() => {
 
 function fakeRepo(slug: string, bytes = 100): void {
   const dir = join(root, slug);
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "blob"), "x".repeat(bytes));
+  // A clone's origin is what tells it from a folder that only sits there.
+  const config = `[remote "origin"]\n\turl = https://${slug.replaceAll("-", "/")}.git\n`;
+  mkdirSync(join(dir, ".git"), { recursive: true });
+  writeFileSync(join(dir, ".git", "config"), config);
+  writeFileSync(join(dir, "blob"), "x".repeat(bytes - config.length));
 }
 
 function fakePages(bytes = 100): void {

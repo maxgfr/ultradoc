@@ -1,8 +1,8 @@
-import { resolveRepo, ensureRepoClone } from "./clone.js";
+import { ensureRepoClone, targetRepo } from "./clone.js";
 import { ensureIndex } from "./index/structural.js";
 import { resolveWorkspacePackage } from "./index/workspaces.js";
 import { runSources } from "./sources/registry.js";
-import { assignIds, writeDossier, defaultRunDir } from "./dossier.js";
+import { assertDossierDir, assignIds, claimRunDir, writeDossier } from "./dossier.js";
 import { buildDrillPlan, writeDrillPlan } from "./drill-plan.js";
 import type { AskOptions, RunContext, DossierMeta, EvidenceItem, SourceKind } from "./types.js";
 import type { DossierPaths } from "./dossier.js";
@@ -11,7 +11,7 @@ import type { DossierPaths } from "./dossier.js";
 // the structural index. The shared setup behind every retrieval command.
 export async function buildContext(options: AskOptions): Promise<RunContext> {
   const t0 = Date.now();
-  const repoRef = resolveRepo(options.repo);
+  const repoRef = targetRepo(options.repo);
   const repoDir = await ensureRepoClone(repoRef, { refresh: options.refresh, branch: options.ref });
   const cloneMs = Date.now() - t0;
   // Pass the repo/owner name so docs-URL discovery can prefer the project's own
@@ -32,7 +32,7 @@ export async function buildContext(options: AskOptions): Promise<RunContext> {
       throw new Error(`--package "${options.pkg}" does not match one package — ${known}`);
     }
   }
-  return { repoRef, repoDir, index, options, scopePkg, scopeDir: scopePkg?.dir, setupTimings: { cloneMs, indexMs } };
+  return { repoRef, repoDir, index, options: { ...options, repo: repoRef.raw }, scopePkg, scopeDir: scopePkg?.dir, setupTimings: { cloneMs, indexMs } };
 }
 
 export interface AskResult {
@@ -47,6 +47,7 @@ export interface AskResult {
 // runs `ultradoc check`.
 export async function runAsk(options: AskOptions): Promise<AskResult> {
   const t0 = Date.now();
+  if (options.out) assertDossierDir(options.out);
   const ctx = await buildContext(options);
   const results = await runSources(ctx);
   const evidence = assignIds(results);
@@ -74,7 +75,7 @@ export async function runAsk(options: AskOptions): Promise<AskResult> {
     },
     fallbacks: results.flatMap((r) => r.fallbacks ?? []),
   };
-  const dir = options.out ?? defaultRunDir(ctx.repoDir);
+  const dir = options.out ?? claimRunDir(ctx.repoDir);
   const paths = writeDossier(dir, evidence, meta);
   // Persist the deterministic retrieval fan-out ({query-variant × drill-source}
   // cells) beside the dossier — the worklist `orchestrate` fans out to explorer
@@ -83,7 +84,7 @@ export async function runAsk(options: AskOptions): Promise<AskResult> {
     dir,
     buildDrillPlan({
       question: options.question,
-      repo: options.repo,
+      repo: ctx.repoRef.raw,
       ref: options.ref,
       pkg: ctx.scopePkg?.name,
       askedSources: options.sources,

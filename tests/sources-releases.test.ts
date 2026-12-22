@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -106,4 +106,16 @@ describe("githubReleaseItems (REST mapper)", () => {
     expect(item!.snippet).toContain("Heartbeat ping interval");
     expect(item!.snippet.length).toBeLessThan(1300);
   });
+});
+
+it("does not read an answer without a list as a repo without releases", async () => {
+  vi.stubGlobal("fetch", async () => new Response('{"message":"Server Error"}'));
+  const path = process.env.PATH;
+  process.env.PATH = ""; // no gh
+  const base = ctxFor("retry backoff");
+  const res = await releasesSource({ ...base, repoRef: { ...base.repoRef, host: "github.com", owner: "o", repo: "r", isLocal: false } });
+  process.env.PATH = path;
+  vi.unstubAllGlobals();
+  expect(res.notes.join(" ")).toMatch(/without a list of releases/);
+  expect(res.notes.join(" ")).not.toMatch(/has no GitHub releases/);
 });

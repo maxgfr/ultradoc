@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { soItems } from "../src/sources/stackoverflow.js";
+import { describe, expect, it, vi } from "vitest";
+import { soItems, stackoverflowSource } from "../src/sources/stackoverflow.js";
 
 describe("soItems (StackExchange JSON → evidence)", () => {
   it("maps questions to so:<id> evidence with title/tags/score", () => {
@@ -37,4 +37,18 @@ describe("soItems (StackExchange JSON → evidence)", () => {
     expect(it0!.snippet).toContain("unanswered");
     expect(it0!.snippet).toContain("(no body)");
   });
+});
+
+it("does not read an answer without a list as no match", async () => {
+  vi.stubGlobal("fetch", async () => new Response('{"error_message":"throttled"}'));
+  const ctx = {
+    options: { question: "retry backoff", perSource: 5 },
+    repoRef: { host: "github.com", owner: "o", repo: "r" },
+    index: { packages: [], symbols: [] },
+  };
+  const { items, notes } = await stackoverflowSource(ctx as never);
+  vi.unstubAllGlobals();
+  expect(items).toEqual([]);
+  expect(notes.join()).toMatch(/without a list/);
+  expect(notes.join()).not.toMatch(/No StackOverflow questions matched/);
 });

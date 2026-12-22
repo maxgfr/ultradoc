@@ -73,6 +73,14 @@ describe("discussionsSource", () => {
     expect(res.notes.join(" ")).not.toMatch(/No discussions matched/);
   });
 
+  it("does not read an answer without a list as an empty forum", async () => {
+    gh.replies = Array.from({ length: 8 }, () => ({ ok: true, stdout: '{"errors":[{"message":"rate limited"}]}' }));
+    const res = await discussionsSource(ctx);
+    gh.replies = [];
+    expect(res.notes.join(" ")).toMatch(/search failed/);
+    expect(res.notes.join(" ")).not.toMatch(/No discussions matched/);
+  });
+
   it("declines non-GitHub hosts", async () => {
     const res = await discussionsSource({
       ...ctx,

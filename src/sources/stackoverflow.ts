@@ -27,6 +27,7 @@ export async function stackoverflowSource(ctx: RunContext): Promise<SourceResult
   }
   try {
     const data = JSON.parse(r.body);
+    if (!Array.isArray(data?.items)) return { source: "so", items: [], notes: ["StackOverflow search answered without a list of questions."] };
     const items = soItems(data);
     const notes = data.quota_remaining !== undefined && data.quota_remaining < 20 ? [`StackExchange anonymous quota low (${data.quota_remaining} left).`] : [];
     if (items.length === 0) notes.push("No StackOverflow questions matched.");

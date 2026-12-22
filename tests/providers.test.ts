@@ -90,6 +90,12 @@ describe("github search that did not finish", () => {
     expect(out.notes.join(" ")).not.toMatch(/No issues matched/);
   });
 
+  it("does not read an answer without a list as nothing matching", async () => {
+    const out = await search(answer({ message: "Server Error" }));
+    expect(out.notes.join(" ")).not.toMatch(/No issues matched/);
+    expect(out.notes.length).toBeGreaterThan(0);
+  });
+
   it("does not offer a login as the cure for being offline", async () => {
     const out = await search(async () => {
       throw new TypeError("fetch failed");

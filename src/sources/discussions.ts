@@ -56,7 +56,8 @@ function searchDiscussions(owner: string, repo: string, terms: string[], n: numb
   const res = sh("gh", ["api", "graphql", "-f", `query=${QUERY}`, "-f", `q=repo:${owner}/${repo} ${terms.join(" ")}`, "-F", `n=${n}`]);
   if (!res.ok) return undefined;
   try {
-    return discussionItems(JSON.parse(res.stdout)?.data?.search?.nodes ?? []);
+    const nodes = JSON.parse(res.stdout)?.data?.search?.nodes;
+    return Array.isArray(nodes) ? discussionItems(nodes) : undefined;
   } catch {
     return undefined;
   }

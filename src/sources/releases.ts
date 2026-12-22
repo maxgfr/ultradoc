@@ -118,7 +118,11 @@ async function githubReleases(ctx: RunContext, kws: string[]): Promise<{ items: 
     notes.push("GitHub releases API returned an unparseable response.");
     return { items: [], notes };
   }
-  if (!Array.isArray(releases) || releases.length === 0) {
+  if (!Array.isArray(releases)) {
+    notes.push("GitHub releases API answered without a list of releases; used the changelog only.");
+    return { items: [], notes };
+  }
+  if (releases.length === 0) {
     notes.push("The repo has no GitHub releases; used the changelog only.");
     return { items: [], notes };
   }

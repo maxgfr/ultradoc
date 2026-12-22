@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, rmdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmdirSync } from "node:fs";
 import { join } from "node:path";
-import { sameCommit } from "./clone.js";
+import { sameCommit, targetRepo } from "./clone.js";
+import { writeFileAtomic } from "./util.js";
 import type { EvidenceItem, SourceResult, DossierMeta, SourceKind } from "./types.js";
 import { indexDir } from "./index/structural.js";
 
@@ -58,6 +59,50 @@ import { runId } from "./engine.js";
 // scattering under ephemeral /tmp run ids.
 export function defaultRunDir(repoDir: string, d?: Date): string {
   return join(indexDir(repoDir), "runs", runId(d));
+}
+
+/**
+ * Create a run directory nobody else has. The id is a second, and two questions
+ * asked within it used to write into one directory: only `mkdir` can tell which
+ * process came first.
+ */
+export function claimRunDir(repoDir: string, d?: Date): string {
+  const base = defaultRunDir(repoDir, d);
+  mkdirSync(join(indexDir(repoDir), "runs"), { recursive: true });
+  for (let n = 1; ; n++) {
+    const dir = n === 1 ? base : `${base}-${n}`;
+    try {
+      mkdirSync(dir);
+      return dir;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+    }
+  }
+}
+
+/**
+ * Refuse a directory whose files carry a dossier's names and are not one.
+ * Called before any retrieval, so that the refusal costs nothing.
+ */
+export function assertDossierDir(dir: string): void {
+  const refuse = (name: string) => {
+    throw new Error(`${join(dir, name)} was not written by ultradoc and would be overwritten: pass another --out`);
+  };
+  const json = (name: string): unknown => {
+    if (!existsSync(join(dir, name))) return undefined;
+    try {
+      return JSON.parse(readFileSync(join(dir, name), "utf8"));
+    } catch {
+      return null;
+    }
+  };
+  const meta = json("meta.json") as Partial<DossierMeta> | null | undefined;
+  const evidence = json("evidence.json");
+  if (meta !== undefined && !(typeof meta?.question === "string" && Array.isArray(meta.sources))) refuse("meta.json");
+  // Beside a dossier's meta.json, whatever is left of the evidence is ours.
+  if (!meta && evidence !== undefined && !(Array.isArray(evidence) && evidence.every((e) => typeof e?.snippet === "string"))) refuse("evidence.json");
+  const md = join(dir, "EVIDENCE.md");
+  if (existsSync(md) && !readFileSync(md, "utf8").startsWith("# Evidence dossier")) refuse("EVIDENCE.md");
 }
 
 // Flatten all source results into one list and assign stable ids (E1, E2 …) in
@@ -189,9 +234,9 @@ export function writeDossier(dir: string, evidence: EvidenceItem[], meta: Dossie
   const evidenceJson = join(dir, "evidence.json");
   const evidenceMd = join(dir, "EVIDENCE.md");
   const metaJson = join(dir, "meta.json");
-  writeFileSync(evidenceJson, JSON.stringify(evidence, null, 2));
-  writeFileSync(evidenceMd, renderEvidenceMarkdown(evidence, meta));
-  writeFileSync(metaJson, JSON.stringify(meta, null, 2));
+  writeFileAtomic(evidenceJson, JSON.stringify(evidence, null, 2));
+  writeFileAtomic(evidenceMd, renderEvidenceMarkdown(evidence, meta));
+  writeFileAtomic(metaJson, JSON.stringify(meta, null, 2));
   return { dir, evidenceJson, evidenceMd, metaJson };
 }
 
@@ -214,6 +259,7 @@ export function appendToRun(dir: string, found: EvidenceItem[], meta: DossierMet
     if (run.commit && meta.commit && !sameCommit(run.commit, meta.commit)) {
       throw new Error(`this drill read commit ${meta.commit.slice(0, 7)}, the run in ${dir} is pinned to ${run.commit.slice(0, 7)}: re-run \`ask\``);
     }
+    assertSameScope(dir, run, meta);
     const key = (e: EvidenceItem) => JSON.stringify([e.source, e.ref, e.location, e.snippet]);
     const held = new Map(evidence.map((e) => [key(e), e] as const));
     let last = Math.max(0, ...evidence.map((e) => Number(/^E(\d+)$/.exec(e.id)?.[1] ?? 0)));
@@ -230,10 +276,36 @@ export function appendToRun(dir: string, found: EvidenceItem[], meta: DossierMet
       ...run,
       sources: [...new Set([...run.sources, ...meta.sources])],
       evidenceCount: evidence.length,
-      notes: [...new Set([...run.notes, ...meta.notes])],
+      notes: [
+        ...new Set([...run.notes, ...meta.notes, ...(meta.pkg && !run.pkg ? [`A drill of ${meta.sources.join(", ")} read package ${meta.pkg} only.`] : [])]),
+      ],
     });
     return { items, added: evidence.length - before };
   });
+}
+
+// The sources `--package` narrows. The others answer for the whole project.
+const PACKAGE_SOURCES: SourceKind[] = ["code", "docs", "release", "history"];
+
+/** Evidence of another repository or package would sit in the run under its label. */
+function assertSameScope(dir: string, run: DossierMeta, drill: DossierMeta): void {
+  if (!sameRepo(run, drill)) throw new Error(`this drill read ${drill.repo}, the run in ${dir} is about ${run.repo}: start another run with \`ask\``);
+  if (!run.pkg || run.pkg === drill.pkg) return;
+  if (!drill.pkg && !drill.sources.some((s) => PACKAGE_SOURCES.includes(s))) return;
+  const read = drill.pkg ? `package ${drill.pkg}` : "the whole repository";
+  throw new Error(`this drill read ${read}, the run in ${dir} is limited to package ${run.pkg}: pass --package ${run.pkg}, or start another run with \`ask\``);
+}
+
+function sameRepo(a: DossierMeta, b: DossierMeta): boolean {
+  if (a.repo === b.repo) return true;
+  if (a.repoDir && b.repoDir) {
+    try {
+      return realpathSync(a.repoDir) === realpathSync(b.repoDir);
+    } catch {
+      return false;
+    }
+  }
+  return targetRepo(a.repo).slug === targetRepo(b.repo).slug;
 }
 
 const LOCK_WAIT_MS = 10_000;

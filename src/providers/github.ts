@@ -12,6 +12,8 @@ export { rerank } from "./shared.js";
 // as "no issue matches".
 function readPage(body: string, kind: IssueKind): { items: RawItem[]; error?: string } {
   const page = JSON.parse(body);
+  // An answer with no list is a refusal, not an empty result.
+  if (!Array.isArray(page?.items)) throw new Error("no items");
   const items = toItems(page.items, kind);
   return page.incomplete_results ? { items, error: `GitHub ${kind} search timed out on GitHub's side before it finished.` } : { items };
 }

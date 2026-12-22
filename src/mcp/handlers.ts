@@ -11,7 +11,7 @@ import { checkRun } from "../check.js";
 import { runVerify } from "../verify.js";
 import { runDoc } from "../doc.js";
 import { cacheStatus, cleanRepoCache } from "../cache.js";
-import { resolveRepo } from "../clone.js";
+import { refuseUserinfo, targetRepo, withoutUserinfo } from "../clone.js";
 import { withRepoLock } from "../repo-lock.js";
 import { DEFAULT_SOURCES, parseSourceList } from "../sources/kinds.js";
 import { LIMITS, cacheRoot } from "../config.js";
@@ -101,6 +101,7 @@ function askOptions(args: Record<string, unknown>, defaults: HandlerDefaults, op
 
   const docsUrl = str(args.docs_url);
   if (docsUrl !== undefined && !/^https?:\/\//i.test(docsUrl)) throw new ToolError("`docs_url` must be an absolute http(s) URL.");
+  refuseUserinfo("`docs_url`", docsUrl);
 
   return {
     repo: requiredRepo(args, defaults),
@@ -169,7 +170,7 @@ export function resetGrammarWarm(): void {
 }
 
 function errMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  return withoutUserinfo(e instanceof Error ? e.message : String(e));
 }
 
 function within(path: string, root: string): boolean {
@@ -204,12 +205,12 @@ export async function callTool(name: string, args: Record<string, unknown>, defa
 
   if (REPO_FREE_TOOLS.has(name)) return outcome(name, await callRepoFree(name, args));
 
-  // Everything else touches one repo's cache entry. `resolveRepo` is pure
+  // Everything else touches one repo's cache entry. `targetRepo` is pure
   // string work, so the slug is known before any I/O — and the whole call is
   // serialized against other calls for the same repo, because ensureClone and
   // ensureIndex race with themselves.
   const repo = requiredRepo(args, defaults);
-  const slug = resolveRepo(repo).slug;
+  const slug = targetRepo(repo).slug;
   const notes = await ensureGrammarsWarm();
   return withRepoLock(slug, async () => outcome(name, await callRepoTool(name, args, defaults, notes)));
 }
@@ -452,6 +453,7 @@ async function handleFetch(args: Record<string, unknown>) {
   if (!urls || urls.length === 0) throw new ToolError("`urls` is required — an array of absolute http(s) URLs.");
   const bad = urls.find((u) => !/^https?:\/\//i.test(u));
   if (bad) throw new ToolError(`\`urls\` must be absolute http(s) URLs — got "${bad}".`);
+  for (const u of urls) refuseUserinfo("`urls`", u);
   const perSource = num(args.per_source);
   if (perSource !== undefined && perSource <= 0) throw new ToolError("`per_source` must be greater than 0.");
 
@@ -519,5 +521,5 @@ function handleCacheClean(args: Record<string, unknown>) {
   const all = bool(args.all);
   const repo = str(args.repo);
   if (!all && !repo) throw new ToolError("Pass `repo` to drop one cache entry, or `all: true` to drop every one.");
-  return { ...cleanRepoCache({ all, repo }), all, repo };
+  return { ...cleanRepoCache({ all, repo }), all, repo: repo && withoutUserinfo(repo) };
 }

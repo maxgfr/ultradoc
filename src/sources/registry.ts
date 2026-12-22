@@ -1,5 +1,6 @@
 import type { RunContext, SourceResult, SourceKind, EvidenceItem } from "../types.js";
 import { SOURCE_ORDER } from "../dossier.js";
+import { withoutUserinfo } from "../clone.js";
 import { codeSource } from "./code.js";
 import { docsSource } from "./docs.js";
 import { releasesSource } from "./releases.js";
@@ -136,6 +137,9 @@ export async function runSources(ctx: RunContext): Promise<SourceResult[]> {
   if (dropped > 0 && results.length > 0) {
     results[0]!.notes.push(`Dropped ${dropped} cross-source duplicate evidence item(s).`);
   }
+
+  // A note can quote the URL it is about, and that URL a password.
+  for (const r of results) r.notes = r.notes.map(withoutUserinfo);
 
   // Enforce the per-source cap uniformly (best-scored first) so one chatty
   // source can't dominate the dossier.

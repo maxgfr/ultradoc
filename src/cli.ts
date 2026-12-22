@@ -1,13 +1,14 @@
 import { join, resolve } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { warmGrammars } from "./vendor/codeindex-engine.mjs";
 import { VERSION } from "./types.js";
 import type { AskOptions, SourceKind, SemanticTier, WebEngine, DossierMeta, EvidenceItem } from "./types.js";
 import { WEB_ENGINES } from "./types.js";
 import { runAsk, runSingleSource, buildContext } from "./ask.js";
 import { runDoc } from "./doc.js";
-import { appendToRun, renderEvidenceMarkdown, writeDossier } from "./dossier.js";
+import { appendToRun, assertDossierDir, renderEvidenceMarkdown, writeDossier } from "./dossier.js";
+import { refuseUserinfo, targetRepo, withoutUserinfo } from "./clone.js";
 import { checkRun, formatCheckReport } from "./check.js";
 import { runVerify, applyVerdicts, formatVerifyReport, VERIFY_MAX } from "./verify.js";
 import { webFetchUrls } from "./sources/web.js";
@@ -16,7 +17,7 @@ import { assignIds } from "./dossier.js";
 import { semanticControl, firecrawlControl, pullStaticModel, hasStaticModel, modelPath } from "./index/semantic/index.js";
 import { symbolEvidence } from "./index/symbols.js";
 import { traceEvidence, type TraceBudget } from "./trace.js";
-import { ensureOverview } from "./overview.js";
+import { assertOverviewFile, ensureOverview } from "./overview.js";
 import { cacheStatus, cleanRepoCache, formatCacheStatus } from "./cache.js";
 import { PHASES, emitOrchestration, listPhasesFor } from "./orchestrate.js";
 import { runStdioServer, startHttpServer, type CommandArgs, type ParsedArgs, parseArgs, UsageError } from "./engine.js";
@@ -73,7 +74,9 @@ Commands:
              --semantic also gates on verify's verdicts and FAILS when no
              VERIFY.json exists (--allow-unverified downgrades to a warning).
   verify     Emit a claim↔evidence worklist for adversarial support-checking,
-             then (--apply <verdicts.json>) gate on refuted/unsupported claims.
+             then (--apply <verdicts.json>) gate on claims that are refuted,
+             unsupported or not judged. A verdict counts only for the claim text
+             and evidence it was given on.
   orchestrate  Emit the run's multi-agent orchestration from its CURRENT
              worklists (drill-plan.json, VERIFY.todo.json, DOC.plan.json):
              the agents/<role>.md dispatch contracts any host's subagents can
@@ -92,6 +95,8 @@ Commands:
              web result) is cleaned into main-content markdown instead of being
              regex-stripped; when it is down, extraction silently falls back.
   cache      Inspect (status) or clear (clean) the persistent clone/index cache.
+             A clone goes with the runs and answers kept under its .ultradoc/.
+             A folder ultradoc did not clone is never removed.
   mcp        Serve ultradoc over the Model Context Protocol, so any MCP client
              (Claude Code, Codex, OpenCode, Cursor…) calls it as typed tools
              instead of shelling out: ultradoc_search, ultradoc_read,
@@ -101,6 +106,8 @@ Commands:
 
 Options:
   --repo <url|path>    Any git URL or a local checkout              (required)
+                       A user and password in the URL go to git alone, never
+                       to an argument, the dossier or the output
   --q, --question <s>  The question to answer                       (required for ask/drill)
   --sources <list>     code,issues,prs,docs,releases,history,discussions,web,so
                                                      (default: code,issues,prs,docs)
@@ -125,10 +132,13 @@ Options:
   --out <dir>          Dossier output dir   (default: <clone>/.ultradoc/runs/<id>)
   --run <dir>          For 'check'/'verify': the dossier dir to validate (also --out)
                        For a drill (code, issues, symbol, web, trace…): add what
-                       it finds to that run, under ids the answer can cite
+                       it finds to that run, under ids the answer can cite. The
+                       run's --package applies, and another one is refused
   --answer <file>      For 'check'/'verify': answer file to validate inside --run
                                        (default: ANSWER.md, else DOC.md)
   --max-verify <n>     For 'verify': cap how many claim↔evidence pairs to emit  (default: 40)
+                       Pairs past it stay unjudged, which 'check --semantic
+                       --strict' refuses
   --phase <name>       For 'orchestrate': emit one phase only — drill | verify | doc
                        (exit 2 when its worklist does not exist yet)
   --eco                For 'orchestrate': emit only RUNBOOK.md + agents/*.md — the
@@ -162,6 +172,12 @@ Grounding:
     ultradoc check --run <dossier-dir>
   It fails if any citation does not resolve to retrieved evidence, or if too much
   prose is uncited — the mechanical guard against answering from memory.
+
+Exit codes:
+  0  done; for 'check' and 'verify --apply', the gate passed. A source that could
+     not be reached is named in the notes (with --json, a drill's go to stderr).
+  1  the gate did not pass, a value is wrong, or nothing could be retrieved from
+  2  an option the command does not take, or an 'orchestrate' phase not ready
 
 Environment (all optional, keyless by default):
   GITHUB_TOKEN               Raise the GitHub REST rate limit on the keyless fallback.
@@ -222,8 +238,7 @@ export const VALUE_FLAGS = new Set([
   "max-evidence",
   "max-chars",
   "semantic-tier",
-  // `mcp` only. The flag sets are global, so these are accepted (and ignored)
-  // on every command — the same as --phase and --list already are.
+  // `mcp` only.
   "transport",
   "port",
   "bind",
@@ -232,9 +247,57 @@ export const VALUE_FLAGS = new Set([
 ]);
 export const BOOL_FLAGS = new Set(["semantic", "json", "refresh", "strict", "all", "allow-unverified", "eco", "list", "allow-remote", "allow-write"]);
 
-function fail(message: string): never {
-  process.stderr.write(`ultradoc: ${message}\n`);
-  process.exit(1);
+/** Flags every retrieval command reads. */
+const RETRIEVAL = [
+  "repo",
+  "q",
+  "question",
+  "ref",
+  "package",
+  "docs-url",
+  "web-engine",
+  "firecrawl",
+  "per-source",
+  "semantic",
+  "semantic-tier",
+  "refresh",
+  "json",
+  "out",
+];
+const DRILL = [...RETRIEVAL, "run"];
+
+/**
+ * The flags each command reads. One it does not read is refused before anything
+ * is done: `index --out x` used to write elsewhere and report success.
+ */
+export const COMMAND_FLAGS: Record<string, string[]> = {
+  ask: [...RETRIEVAL, "sources"],
+  code: DRILL,
+  issues: DRILL,
+  prs: DRILL,
+  docs: DRILL,
+  releases: DRILL,
+  history: DRILL,
+  discussions: DRILL,
+  so: DRILL,
+  web: [...DRILL, "url"],
+  symbol: [...DRILL, "name"],
+  trace: [...DRILL, "name", "max-depth", "max-symbols", "max-evidence", "max-chars"],
+  overview: ["repo", "ref", "package", "refresh", "json", "out"],
+  doc: [...RETRIEVAL.filter((f) => f !== "q" && f !== "question"), "sources"],
+  index: ["repo", "ref", "package", "semantic", "refresh", "json"],
+  check: ["run", "out", "strict", "coverage-min", "semantic", "allow-unverified", "answer", "json"],
+  verify: ["run", "out", "apply", "answer", "max-verify", "json"],
+  orchestrate: ["run", "out", "phase", "eco", "list"],
+  semantic: ["refresh"],
+  firecrawl: [],
+  cache: ["all", "repo", "json"],
+  mcp: ["repo", "transport", "port", "bind", "allow-origin", "allow-remote", "allow-write", "max-response-bytes"],
+};
+
+function fail(message: string, code = 1): never {
+  process.stderr.write(`ultradoc: ${withoutUserinfo(message)}\n`);
+  process.exit(code);
 }
 
 function oneOf<T extends string>(name: string, value: string, allowed: readonly T[]): T {
@@ -269,10 +332,10 @@ type Parsed = CommandArgs;
 export function parseCli(argv: string[]): Parsed {
   let parsed: ParsedArgs;
   try {
-    parsed = parseArgs(argv, { commands: COMMANDS, valueFlags: VALUE_FLAGS, boolFlags: BOOL_FLAGS });
+    parsed = parseArgs(argv, { commands: COMMANDS, valueFlags: VALUE_FLAGS, boolFlags: BOOL_FLAGS, commandFlags: COMMAND_FLAGS });
   } catch (e) {
     if (!(e instanceof UsageError)) throw e;
-    fail(e.message);
+    fail(e.message, /does not apply to/.test(e.message) ? 2 : 1);
   }
   if (parsed.kind === "help") {
     process.stdout.write(HELP);
@@ -294,6 +357,7 @@ function parseSources(s: string): SourceKind[] {
 function buildAskOptions(p: Parsed, opts: { requireQuestion?: boolean } = {}): AskOptions {
   const repo = p.values.repo;
   if (!repo) fail("missing --repo <url|path>");
+  for (const option of ["docs-url", "url"]) refuseUserinfo(`--${option}`, p.values[option]);
   const question = p.values.q ?? p.values.question ?? "";
   if (opts.requireQuestion !== false && !question) fail('missing --q "<question>"');
 
@@ -340,6 +404,10 @@ function printEvidence(p: Parsed, evidence: Parameters<typeof renderEvidenceMark
   const out = p.values.out;
   const items = p.values.run ? addToRun(p, evidence, meta) : evidence;
   if (p.bools.has("json")) {
+    // The array has no room for the notes, and without them a search that
+    // failed reads as one that found nothing.
+    for (const note of meta.notes) process.stderr.write(`ultradoc: note: ${note}\n`);
+    if (out) process.stderr.write(`ultradoc: ${evidence.length} evidence item(s) → ${writeDossier(out, evidence, meta).dir}\n`);
     process.stdout.write(JSON.stringify(items, null, 2) + "\n");
     return;
   }
@@ -357,9 +425,32 @@ function printEvidence(p: Parsed, evidence: Parameters<typeof renderEvidenceMark
   process.stdout.write(renderEvidenceMarkdown(evidence, meta, false) + "\n");
 }
 
+/**
+ * Settle where a drill's evidence goes, before it retrieves anything. A run that
+ * was scoped to a package scopes its drills: evidence from elsewhere would sit
+ * in it under that package's name.
+ */
+function drillTarget(p: Parsed): Parsed {
+  if (p.values.out) {
+    if (p.values.run) fail("--run adds to an existing dossier and --out writes a new one: pass one of them");
+    const out = resolve(p.values.out);
+    assertDossierDir(out);
+    return { ...p, values: { ...p.values, out } };
+  }
+  if (!p.values.run || p.values.package) return p;
+  let pkg: unknown;
+  try {
+    pkg = JSON.parse(readFileSync(join(resolve(p.values.run), "meta.json"), "utf8")).pkg;
+  } catch {
+    return p; // appendToRun says what is wrong with the run
+  }
+  if (typeof pkg !== "string") return p;
+  process.stderr.write(`ultradoc: limited to package ${pkg}, like the run\n`);
+  return { ...p, values: { ...p.values, package: pkg } };
+}
+
 /** Fold a drill into the run named by `--run`, and return its items under that run's ids. */
 function addToRun(p: Parsed, evidence: EvidenceItem[], meta: DossierMeta): EvidenceItem[] {
-  if (p.values.out) fail("--run adds to an existing dossier and --out writes a new one: pass one of them");
   const dir = resolve(p.values.run!);
   const { items, added } = appendToRun(dir, evidence, meta);
   process.stderr.write(`ultradoc: ${added} evidence item(s) added to ${dir}, ${items.length - added} already there; cite the ids printed here.\n`);
@@ -388,7 +479,8 @@ const INDEXING_COMMANDS = new Set([
 ]);
 
 export async function run(argv: string[] = process.argv.slice(2)): Promise<void> {
-  const p = parseCli(argv);
+  const parsed = parseCli(argv);
+  const p = COMMAND_FLAGS[parsed.command]?.includes("run") && INDEXING_COMMANDS.has(parsed.command) ? drillTarget(parsed) : parsed;
 
   // Load the tree-sitter grammars once, up front — the only async step; the
   // index pipeline stays synchronous and parses against the warmed grammars.
@@ -452,6 +544,7 @@ export async function run(argv: string[] = process.argv.slice(2)): Promise<void>
         host: ctx.repoRef.host,
         ref: opts.ref,
         commit: ctx.index.commit,
+        pkg: ctx.scopePkg?.name,
         // Carried so a dossier written with --out can be re-validated against
         // the pinned clone, exactly like an `ask` run. Without it `check` warns
         // that it cannot re-check the cited snippets and passes anyway.
@@ -545,7 +638,7 @@ export async function run(argv: string[] = process.argv.slice(2)): Promise<void>
         const evidence = assignIds([{ source: "web", items, notes }]);
         const meta: DossierMeta = {
           question: q,
-          repo: opts.repo,
+          repo: targetRepo(opts.repo).raw,
           host: "web",
           sources: ["web"],
           semantic: false,
@@ -563,6 +656,7 @@ export async function run(argv: string[] = process.argv.slice(2)): Promise<void>
         host: ctx.repoRef.host,
         ref: opts.ref,
         commit: ctx.index.commit,
+        pkg: ctx.scopePkg?.name,
         // Carried so a dossier written with --out can be re-validated against
         // the pinned clone, exactly like an `ask` run.
         repoDir: ctx.repoDir,
@@ -578,6 +672,7 @@ export async function run(argv: string[] = process.argv.slice(2)): Promise<void>
 
     case "overview": {
       const opts = buildAskOptions(p, { requireQuestion: false });
+      if (opts.out) assertOverviewFile(opts.out);
       const ctx = await buildContext(opts);
       const r = ensureOverview(ctx.index, ctx.repoRef, ctx.repoDir, {
         refresh: opts.refresh,
@@ -711,7 +806,7 @@ export async function run(argv: string[] = process.argv.slice(2)): Promise<void>
       if (p.values.apply) {
         // A relative verdicts path resolves against the run dir (where the
         // verdicts file lives), not the process cwd; absolute paths pass through.
-        const result = applyVerdicts(rdir, resolve(rdir, p.values.apply));
+        const result = applyVerdicts(rdir, resolve(rdir, p.values.apply), { answerFile: p.values.answer });
         if (p.bools.has("json")) process.stdout.write(JSON.stringify(result, null, 2) + "\n");
         else process.stdout.write(formatVerifyReport(result) + "\n");
         if (!result.ok) process.exit(1);
@@ -826,8 +921,9 @@ export async function run(argv: string[] = process.argv.slice(2)): Promise<void>
       }
       if (action === "clean") {
         if (!p.bools.has("all") && !p.values.repo) fail("cache clean needs --all or --repo <url|path>");
-        const { removed } = cleanRepoCache({ all: p.bools.has("all"), repo: p.values.repo });
+        const { removed, kept } = cleanRepoCache({ all: p.bools.has("all"), repo: p.values.repo });
         process.stdout.write(`ultradoc: removed ${removed.length} cached repo(s)${removed.length ? ": " + removed.join(", ") : ""}\n`);
+        if (kept.length) process.stdout.write(`ultradoc: left in place, not a clone made by ultradoc: ${kept.join(", ")}\n`);
         return;
       }
       fail(`unknown cache action "${action}" (use: status | clean)`);

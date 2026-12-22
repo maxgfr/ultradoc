@@ -1,8 +1,8 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { buildContext } from "./ask.js";
 import { runSources } from "./sources/registry.js";
-import { renderEvidenceMarkdown, SOURCE_ORDER } from "./dossier.js";
+import { assertDossierDir, SOURCE_ORDER, writeDossier } from "./dossier.js";
 import { ensureOverview } from "./overview.js";
 import { indexDir } from "./index/structural.js";
 import { repoGraph, type RankedModule } from "./index/modules.js";
@@ -263,6 +263,7 @@ export function defaultDocDir(repoDir: string, scopePkg?: WorkspacePackage): str
 // section, merge into one evidence set, and write the worklist. `sourcesOverride`
 // (from an explicit --sources) replaces every section's default sources.
 export async function runDoc(options: AskOptions, opts: { sourcesOverride?: SourceKind[] } = {}): Promise<DocResult> {
+  if (options.out) assertDossierDir(options.out);
   const ctx = await buildContext(options);
   const name = ctx.repoRef.repo ?? basename(ctx.repoDir);
   const traits = detectProjectTraits(ctx.repoDir, ctx.index);
@@ -330,17 +331,11 @@ export async function runDoc(options: AskOptions, opts: { sourcesOverride?: Sour
   };
 
   const dir = options.out ?? defaultDocDir(ctx.repoDir, ctx.scopePkg);
-  mkdirSync(dir, { recursive: true });
-  const evidenceJson = join(dir, "evidence.json");
-  const evidenceMd = join(dir, "EVIDENCE.md");
+  const { evidenceJson, evidenceMd, metaJson } = writeDossier(dir, evidence, meta);
   const planJson = join(dir, "DOC.plan.json");
   const todoMd = join(dir, "DOC.todo.md");
-  const metaJson = join(dir, "meta.json");
-  writeFileSync(evidenceJson, JSON.stringify(evidence, null, 2));
-  writeFileSync(evidenceMd, renderEvidenceMarkdown(evidence, meta));
   writeFileSync(planJson, JSON.stringify(plan, null, 2));
   writeFileSync(todoMd, renderDocTodo(plan, evidence));
-  writeFileSync(metaJson, JSON.stringify(meta, null, 2));
 
   // A deterministic module diagram beside the doc. Like OVERVIEW.md it is
   // NAVIGATION, not evidence: it is generated from the import graph, so nothing

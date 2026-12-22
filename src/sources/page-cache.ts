@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cacheRoot, extdocsTtlMs } from "../config.js";
@@ -18,8 +19,11 @@ import { EXTRACTOR_FIRECRAWL, EXTRACTOR_NATIVE, type FirecrawlOptions, firecrawl
 const CACHE_GEN = "v3";
 
 // The on-disk name for (url, extractor). Exported so tests can assert the key.
+// The readable half folds punctuation and is cut, so two long URLs can share it:
+// the hash is what keeps one page's text from being cited as another's.
 export function pageCacheFile(dir: string, url: string, extractor: string): string {
-  return join(dir, `${url.replace(/[^a-z0-9]+/gi, "_").slice(0, 100)}.${CACHE_GEN}-${extractor}.txt`);
+  const hash = createHash("sha256").update(url).digest("hex").slice(0, 12);
+  return join(dir, `${url.replace(/[^a-z0-9]+/gi, "_").slice(0, 100)}-${hash}.${CACHE_GEN}-${extractor}.txt`);
 }
 
 // The shared-cache subdirectory holding URL-keyed pages. Exported because

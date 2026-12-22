@@ -187,6 +187,13 @@ export function renderOverview(index: StructuralIndex, ref: RepoRef, repoDir: st
   return out.join("\n");
 }
 
+/** Refuse an `--out` that names a file `overview` did not write. */
+export function assertOverviewFile(path: string): void {
+  if (existsSync(path) && !CACHE_MARK.test(readFileSync(path, "utf8"))) {
+    throw new Error(`${path} was not written by ultradoc and would be overwritten: pass another --out`);
+  }
+}
+
 export interface OverviewResult {
   path: string;
   markdown: string;
