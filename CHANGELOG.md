@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here, generated automatically from the [Conventional Commits](https://www.conventionalcommits.org/) by [semantic-release](https://github.com/semantic-release/semantic-release).
 
+## [2.34.2](https://github.com/maxgfr/ultradoc/compare/v2.34.1...v2.34.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* keep answers, passwords and run scopes where they belong ([a9babd6](https://github.com/maxgfr/ultradoc/commit/a9babd64463c2edf1bb445f3a4005af5c96853e6))
+* **verify:** count a verdict only for the claim and evidence it was given on ([cea748f](https://github.com/maxgfr/ultradoc/commit/cea748f86ca4f98abb806ce7bfd51563a6844538))
+
 ## [2.34.1](https://github.com/maxgfr/ultradoc/compare/v2.34.0...v2.34.1) (2026-12-22)
 
 
