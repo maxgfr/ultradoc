@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here, generated automatically from the [Conventional Commits](https://www.conventionalcommits.org/) by [semantic-release](https://github.com/semantic-release/semantic-release).
 
+# [2.34.0](https://github.com/maxgfr/ultradoc/compare/v2.33.28...v2.34.0) (2026-12-22)
+
+
+### Bug Fixes
+
+* **check:** report what a resolving citation hides ([8e03950](https://github.com/maxgfr/ultradoc/commit/8e0395093d736a9d0a729c8ea78fa7b6a12e6f86))
+* **retrieval:** stop evidence from saying what it does not show ([1d2538b](https://github.com/maxgfr/ultradoc/commit/1d2538be1d3df94871b324dd8ee5118f21d96280))
+
+
+### Features
+
+* **drill:** add a drill's evidence to an existing run with --run ([23db62c](https://github.com/maxgfr/ultradoc/commit/23db62c1fdedefac1de03a7789afeced1bcaada1))
+
 ## [2.33.28](https://github.com/maxgfr/ultradoc/compare/v2.33.27...v2.33.28) (2026-12-21)
 
 
