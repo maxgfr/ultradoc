@@ -68,6 +68,11 @@ doubt, cite the evidence id.
 - **Issue/PR-only grounding:** a claim whose only support is an issue or PR is
   warned — a tracker thread describes behavior at a point in time; cross-check
   the current source and cite the code or the fixing release alongside.
+- **Names in code:** an identifier set in backticks that none of the claim's cited
+  evidence contains is warned: an invented option behind a real `[E1]` resolves
+  like any other. Names from the question, literals and commands are left alone.
+- **Uncited tail:** coverage counts a paragraph as one claim, so sentences after
+  its last citation are warned.
 
 ## Semantic verification (beyond resolution)
 

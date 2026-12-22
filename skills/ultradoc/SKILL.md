@@ -43,7 +43,8 @@ For one fact settled by at most three literal code/docs claims:
    an effect, inspect callback defaults and injected dependencies: distinguish
    computed/requested values from executed effects. A no-op implementation is
    evidence of no effect, not an unknown or a real timer/write/network call.
-3. Run `check --run <run-dir> --strict`. Repair citation/coverage failures and
+3. Run `check --run <run-dir> --strict`. Repair citation/coverage failures, and
+   its warnings about names or sentences the evidence does not back, then
    rerun. If its coverage summary counts more than three claims, use the
    standard semantic verification below; a strict pass does not waive that
    gate. Present the answer, clickable source refs, commit and unknowns.
@@ -66,7 +67,9 @@ verification below. A resolvable citation alone does not prove its claim.
    [reading-evidence.md](references/reading-evidence.md) and
    [engine-evidence.md](references/engine-evidence.md).
 3. Drill only unresolved subquestions. Standard: one drill round, targeting two
-   on-topic items per subquestion. Deep/contested: up to three rounds; stop when
+   on-topic items per subquestion. Pass `--run <run-dir>` to a drill (`code`,
+   `symbol`, `issues`…) to add its items to the dossier under citable ids; ids
+   printed without it belong to no run. Deep/contested: up to three rounds; stop when
    a round yields no new on-topic evidence. State remaining gaps explicitly.
 4. Write the same answer contract as the fast path. Always run `check --strict`.
 5. Run `verify --run <run-dir>`, judge every claim↔evidence pair skeptically as

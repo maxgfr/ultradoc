@@ -98,7 +98,9 @@ fan-out these run alongside the query drills (`orchestration.md`).
    off-topic**, don't keep reading down the list — the wording is wrong:
    re-run with the next identifier-shaped variant. Two off-topic dossiers in a
    row mean re-phrase, not "the repo lacks the answer".
-3. Drill with single-source commands (they print, write nothing):
+3. Drill with single-source commands. Alone they only print, under ids that belong
+   to no run; add `--run <run-dir>` to put what they find in the dossier, under
+   the ids to cite:
    - `code --q "<symbol/behavior>"` — pull more/other code regions. Search by the
      exact identifier when you know it; the symbol index ranks definitions first.
    - `issues --q "..."` / `prs --q "..."` — read the discussion and diffs.
@@ -142,8 +144,7 @@ answer-rubric review will ask you exactly that.
   ranks these higher, but a sharper `--q` helps.
 - **Scope monorepos.** When `index`/`ask`/`overview` lists workspace packages,
   add `--package <name|dir>` so code/docs hits come from the right package
-  instead of the whole tree (e.g. `--package modeles-social` in
-  `socialgouv/code-du-travail-numerique`). No obvious match? Run unscoped
+  instead of the whole tree (e.g. `--package plugin-legacy` in `vitejs/vite`). No obvious match? Run unscoped
   once, see which package the top hits cluster in, then re-run scoped.
 - **Reuse across questions.** `overview --repo <url>` writes a cached markdown
   digest (packages, layout, public API, docs map) next to the clone. Read it

@@ -39,9 +39,10 @@ export const DEFAULT_RETRY: RetryOptions = {
 export function computeBackoff(attempt: number, opts: RetryOptions): number {
 ```
 
-`[E1]` is symbol-anchored and its body names the mechanism → **cite it**. `[E6]`
-(the README section) documents the same policy → cite alongside, as
-docs-agree-with-code. `[E4]` is `package.json` — a keyword coincidence →
+`[E1]` is symbol-anchored and its body names the mechanism → **cite it**, for what
+its 19 lines show: they say nothing about statuses. `[E6]` (the README section)
+does → cite it for those, or drill (`symbol --name isRetryable`) to cite the code.
+`[E4]` is `package.json` — a keyword coincidence →
 **discard**, do not cite.
 
 ## 3 · Write `ANSWER.md` (in the run folder)
@@ -55,11 +56,8 @@ delay each attempt (`baseDelayMs * 2 ** attempt`), capped at `maxDelayMs`; when
 thundering herd of clients retrying in lockstep [E1]. The defaults are
 `maxRetries: 5`, `baseDelayMs: 200`, `maxDelayMs: 10_000`, `jitter: true` [E1].
 
-**Only transient failures are retried.** `isRetryable` returns true for a
-network-level `0`, `429` (rate limit), and any `5xx`; every other `4xx` is
-treated as permanent and is not retried [E1].
-
-The README documents the same policy in prose [E6].
+**Only transient failures are retried.** The README limits retries to network
+errors, HTTP `429`, and `5xx`; other `4xx` statuses are permanent [E6].
 
 ## Unknowns
 
@@ -69,7 +67,8 @@ Whether `Retry-After` is honoured — no code or doc in the repo mentions it.
 ```
 
 Lead line answers the question **and cites** — `--strict` counts it like any
-other claim. One claim per sentence. Identifiers and defaults quoted verbatim
+other claim. One claim per sentence, and nothing after the last citation of a
+paragraph. Identifiers and defaults quoted verbatim
 from the excerpt, not paraphrased. The `## Unknowns` heading is exempt from the
 coverage gate, and the commit pin sits in an HTML comment (`check` ignores
 comments; a bare "Verified against …" sentence would fail `--strict` as uncited).
@@ -102,7 +101,7 @@ $ node scripts/ultradoc.mjs verify --run <run>
 ```
 ## C2 · E1 (code · src/retry.ts)
 **Claim:** The defaults are `maxRetries: 5`, `baseDelayMs: 200`, …
-**Cited evidence:** export const DEFAULT_RETRY: RetryOptions = { maxRetries: 5, …
+**Cited evidence:** (the whole excerpt, fenced)
 **Verdict:** _____ · **Note:** _____
 ```
 

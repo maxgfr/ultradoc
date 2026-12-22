@@ -1,7 +1,7 @@
 # Orchestration — parallelize retrieval and verification
 
 Retrieval and verification in `ultradoc` are made of **independent, near-free
-calls**: the drill commands (`code`/`issues`/… `--q`) print and write nothing, and
+calls**: the drill commands (`code`/`issues`/… `--q`) print and, without `--run`, write nothing, and
 `verify` emits a worklist of independent claim↔evidence pairs. So the work fans out.
 This file is how to run that fan-out across parallel tool-calls or subagents — and how
 to do it inline when you can't.
@@ -59,7 +59,8 @@ the **drills** — `{remaining variants} × {drill sources}`.
 **Without subagents (the default path).** Batch every independent drill for the round
 into **one message** (parallel tool-calls). The harness runs them concurrently; you
 read the printed evidence, triage it (`retrieval-playbook.md` → "Triage before you
-write"), and move to the next round.
+write"), and move to the next round. Re-run a drill worth citing with
+`--run <dir>`: it adds the items to the run under ids the answer can use.
 
 **With subagents (or a workflow).** Dispatch one explorer per source (or per
 high-value variant). Each runs its drills, reads its slice, triages, and returns a

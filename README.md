@@ -43,8 +43,9 @@ flow:
 3. **Verify grounding mechanically** — `ultradoc check` *fails the answer* if any
    citation doesn't resolve to something actually retrieved.
 
-The model literally cannot fall back on memory, because an uncited or fabricated
-claim won't pass the check.
+An uncited claim or a fabricated citation does not pass the check, and a claim that
+names code its cited evidence does not contain is reported. Whether an excerpt really
+*supports* the claim is judged by the `verify` step.
 
 ## What it looks like
 
@@ -270,7 +271,7 @@ call, instead of guessing which of ten tools to reach for first.
 
 ### Resources — the skill's own documentation
 
-`SKILL.md` and all ten `references/*.md` are served under `skill://`:
+`SKILL.md` and every `references/*.md` are served under `skill://`:
 
 ```
 skill://SKILL.md                          the skill, in full
@@ -330,14 +331,14 @@ too. Scope any question to one package:
 
 ```bash
 node scripts/ultradoc.mjs ask \
-  --repo https://github.com/socialgouv/code-du-travail-numerique \
-  --q "comment l'indemnité de licenciement est-elle calculée ?" \
-  --package modeles-social
-# → every code/docs evidence item comes from packages/code-du-travail-modeles/
+  --repo https://github.com/vitejs/vite \
+  --q "how are modern polyfills detected?" \
+  --package plugin-legacy
+# → every in-repo evidence item comes from packages/plugin-legacy/
 ```
 
-`--package` accepts the full name (`@socialgouv/modeles-social`), a short name
-(`modeles-social`), or the directory. A wrong name fails loudly and lists the
+`--package` accepts the full name (`@vitejs/plugin-legacy`), a short name
+(`plugin-legacy`), or the directory. A wrong name fails loudly and lists the
 packages that exist.
 
 ## Generate a whole-repo documentation
@@ -366,7 +367,7 @@ what the project is, its workspace packages, layout, exported API surface and
 documentation map:
 
 ```bash
-node scripts/ultradoc.mjs overview --repo https://github.com/socialgouv/code-du-travail-numerique
+node scripts/ultradoc.mjs overview --repo https://github.com/vitejs/vite
 # → <cache>/<slug>/.ultradoc/OVERVIEW.md  (reused while the commit is unchanged)
 ```
 
@@ -393,7 +394,7 @@ from memory.
 
 ```bash
 pnpm install
-pnpm test            # vitest — unit + offline integration (605 tests)
+pnpm test            # vitest — unit + offline integration
 pnpm run typecheck
 pnpm run build       # bundles src/ → scripts/ultradoc.mjs (committed, zero-dep)
 pnpm run check:build # asserts the committed bundle is reproducible

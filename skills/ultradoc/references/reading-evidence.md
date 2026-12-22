@@ -25,6 +25,8 @@ not *not there*.
 | `Dropped N cross-source duplicate evidence item(s)` | the same ref surfaced twice | expect matching ids across sources |
 | `served a stale cached copy of <url>` | the refetch failed | present that doc as current without saying so |
 | `History deepened to ~500 commits` / `history is limited to the latest commit` | pickaxe saw a window, not the repo's life | answer "when was X added" from it — say the window instead |
+| a commit left out because the clone's history stops at it | git shows that commit as adding every file, whatever it really changed | date anything from it |
+| a search **stopped early** / the host returned **incomplete results** / a search **failed** | you hold part of the answer, or none of it | read the short list as the whole list, or an empty one as "nobody discussed it" |
 | `Checked the 20 most recent GitHub releases only` | a feature added in an older release is out of view (the changelog half still covers it) | conclude "not in any release". Raise `ULTRADOC_MAX_RELEASES` |
 | `No changelog file found in the repo` | the offline half of `releases` had nothing to parse | treat the GitHub release list as the full version history |
 | `Embedded N chunks (repo has more)` | partial semantic index | read a semantic miss as absence |
@@ -54,8 +56,12 @@ url: https://github.com/…/blob/<commit>/src/retry.ts#L21-L38
   you are reading the **head** of a longer body, and claims about its tail are
   ungrounded. `symbol --name X` returns the *same* capped window, so it does not
   help here: open the file in the clone (`meta.repoDir`), find an identifier in
-  the tail, and drill `code --q "<that identifier>"` to retrieve a **citable**
-  excerpt covering it.
+  the tail, and drill `code --q "<that identifier>" --run <dir>` to add a
+  **citable** excerpt covering it.
+  `EVIDENCE.md` says it too: `cut: the declaration is lines 105-194`.
+- **`meta.earliest`** (history) — the oldest commit in reach that added or removed
+  that word. It answers "since when" only if the word meant the same thing then: a
+  name reused for something else gives a date that is too early. Read the commit.
 - **`meta.confidence: unique-name`** — matched on the name alone. A lead.
 
 `meta.json` carries `commit` (**the pin for every version-sensitive claim**),
@@ -75,10 +81,13 @@ a real defect:
 | `N declared unknown(s) vs M graded claim(s)` | more of the answer is exempt than graded — retrieve more, or say plainly the evidence doesn't answer the question |
 | `N claim(s) are grounded only in issue/PR evidence` | cross-check current code; cite it or the fixing release alongside |
 | `evidence re-validation skipped: the clone moved / no longer exists` | the strongest structural gate did **not** run — re-run `ask` |
+| `N claim(s) name code that their cited evidence does not contain` | cite the excerpt that shows the name, or drop it. Keep it only to say it is absent |
+| `N paragraph(s) go on after their last citation` | a paragraph is graded as one claim: cite those sentences too, or cut them |
+| `N of M cited claim/evidence pair(s) were never judged` (`--semantic`) | the gate judged a sample — raise `--max-verify`, or split the answer |
 | `No evidence ids were cited (only typed aliases)` | prefer `[E#]` |
 
 `verify` adds two things beyond the pairs: **`uncitedClaims`** (claims no
 adjudication can ever reach — cite or delete them) and the **40-pair cap**
-(`--max-verify`). Pairs past the cap come back `unadjudicated`, which
-`check --semantic` reports as a *warning*, not a failure — a long answer can pass
+(`--max-verify`). Pairs past the cap are left out of the worklist, which
+`verify` states and `check --semantic` reports as a *warning*, not a failure — a long answer can pass
 the semantic gate with claims nobody judged. Split the answer or raise the cap.

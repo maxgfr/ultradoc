@@ -24,7 +24,7 @@ unresolved citations and re-validates code/docs excerpts against the pinned clon
 | trace implementations → callers → tests | `trace --repo <url\|path> --q "…"` or `--name <sym>`; `--out <dir>` persists evidence; `--json` exposes roles |
 | know when / in which version something changed | `--sources releases,history` (`history` = git pickaxe) |
 | orient on an unfamiliar repo before drilling | `overview` — cached markdown digest (packages, layout, **core modules** ranked by what depends on them, public API, docs map). Navigation, **never citable** |
-| expand ONE thin area | `code`·`issues`·`prs`·`docs`·`releases`·`history`·`discussions`·`so`·`web` `--q "…"` — prints evidence, writes nothing |
+| expand ONE thin area | `code`·`issues`·`prs`·`docs`·`releases`·`history`·`discussions`·`so`·`web` `--q "…"` — prints evidence; `--run <dir>` also adds it to that run, under citable ids |
 | ground a specific page you already found | `web --url <u,…>` |
 | scope a monorepo | `--package <name\|dir>` on any retrieval command |
 | write a whole reference doc | `doc` → `DOC.md` (see **Generate a documentation**) |

@@ -28,6 +28,9 @@ honestly (the dossier says so) rather than pretending a search happened.
   *distinctive* keywords, then 2, then each top keyword on its own, taking the
   first non-empty result. (A very specific term like `429` may have zero PRs
   while `retry` matches — the fallbacks catch that.)
+- **A search cut short is said.** A rate limit or an outage in the middle of that
+  ladder, or GitHub's own `incomplete_results`, keeps what was found and adds a
+  note; a merged PR is labelled `[merged]`, not `[closed]`.
 
 ## GitHub Releases (`releases` source)
 
@@ -49,7 +52,9 @@ honestly (the dossier says so) rather than pretending a search happened.
 - Not an API at all: `git log -S/-G` (pickaxe) on the local clone — zero
   network for local repos. Remote clones are `--depth 1 --filter=blob:none`,
   which pickaxe can't use, so the first `history` call fetches full history
-  once (`fetch --refetch --unshallow`); on failure it degrades with a note.
+  once (`fetch --refetch --unshallow`); on failure it degrades with a note. Each
+  keyword returns its newest commits, plus the earliest one for the rarest
+  keyword — the one a "since when" question needs.
 
 ## GitLab (`gitlab.com`, self-managed)
 
