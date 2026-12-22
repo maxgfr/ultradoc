@@ -35,8 +35,11 @@ Cases live in `evals/cases/<suite>/*.json` (a file holds one case or an array):
   - `source` restricts the pool to one source's items;
   - `topN` requires the match within the first N items of that pool (items are
     already ranked by score).
-- `minItems` — minimum total evidence items (default 1; `0` asserts only that
-  the run does not crash).
+- `minItems` / `maxItems` — bounds on the total evidence items (default: at least
+  1, no maximum). `"minItems": 0, "maxItems": 0` asserts an empty result.
+
+Every row of `evidence.json` must be a well-formed record whatever the case
+expects, and a case that asserts nothing is refused.
 
 ## Metrics
 

@@ -44,7 +44,8 @@
     "question": "what is it and how do I do the thing?",
     "args": { "sources": "code,docs" },
     "expect": [],
-    "minItems": 0
+    "minItems": 0,
+    "maxItems": 0
   },
   {
     "id": "lib-accent-doc-accented-query",

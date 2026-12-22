@@ -41,10 +41,27 @@ function loadCases(suite) {
   for (const f of files.sort()) {
     const parsed = JSON.parse(readFileSync(join(dir, f), "utf8"));
     for (const c of Array.isArray(parsed) ? parsed : [parsed]) {
+      // A case that expects nothing passes whatever the engine returns.
+      if (!c.expect?.length && !c.expectSections?.length && c.maxItems === undefined && !(c.minItems > 0)) {
+        throw new Error(`${suite}/${f}: case "${c.id}" asserts nothing (give it expect, expectSections, minItems or maxItems)`);
+      }
       cases.push({ ...c, suite });
     }
   }
   return cases;
+}
+
+/** What is wrong with an evidence list, whatever the case expects of it. */
+function badRecord(evidence) {
+  if (!Array.isArray(evidence)) return "not a list";
+  const ids = new Set();
+  for (const [i, e] of evidence.entries()) {
+    const text = (k) => typeof e?.[k] === "string" && e[k].trim() !== "";
+    if (!text("id") || !text("source") || !text("ref") || typeof e.snippet !== "string") return `row ${i + 1} is not an evidence record`;
+    if (ids.has(e.id)) return `${e.id} appears twice`;
+    ids.add(e.id);
+  }
+  return undefined;
 }
 
 function runCase(c, outRoot) {
@@ -87,6 +104,8 @@ function runCase(c, outRoot) {
   } catch (e) {
     return { id: c.id, ok: false, ms, error: `no evidence.json: ${e.message}`, expects: [] };
   }
+  const malformed = badRecord(evidence);
+  if (malformed) return { id: c.id, ok: false, ms, error: `evidence.json: ${malformed}`, expects: [] };
 
   const expects = (c.expect ?? []).map((ex) => {
     // Items are already ranked within each source; rank = position among the
@@ -129,7 +148,7 @@ function runCase(c, outRoot) {
     /* no meta.json: nothing to add */
   }
 
-  const minOk = evidence.length >= (c.minItems ?? 1);
+  const minOk = evidence.length >= (c.minItems ?? 1) && evidence.length <= (c.maxItems ?? Infinity);
   return {
     id: c.id,
     ok: minOk && expects.every((e) => e.ok) && sections.every((s) => s.ok),
