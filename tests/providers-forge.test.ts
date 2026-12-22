@@ -95,6 +95,13 @@ describe("gitea provider", () => {
     expect(out.items[0]!.score).toBeGreaterThan(0);
   });
 
+  it("tells a merged PR from one that was turned down", async () => {
+    const pr = (number: number, merged: boolean) => ({ number, title: "cache eviction", state: "closed", html_url: "u", pull_request: { merged } });
+    vi.stubGlobal("fetch", mockFetchSequence([[pr(1, true), pr(2, false)]]));
+    const out = await gitea.search(ref, "cache eviction", "pr", 6);
+    expect(out.items.map((i) => i.title)).toEqual(["!1 cache eviction [merged]", "!2 cache eviction [closed]"]);
+  });
+
   it("reports a note (no items) on an API error", async () => {
     vi.stubGlobal(
       "fetch",

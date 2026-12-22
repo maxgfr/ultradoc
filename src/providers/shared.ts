@@ -45,9 +45,22 @@ export function uniqueAttempts(lists: string[][]): string[][] {
   return out;
 }
 
-// Persist a rerank order as a descending score for hosts whose API exposes no
-// relevance score (GitLab, Gitea, GraphQL discussions), so the dossier's
-// score-based assembly keeps the on-topic order.
+// The note that goes with a result set when one of its queries failed: what was
+// found is still worth citing, but it is not all there was to find.
+export function partialNotes(error: string | undefined): string[] {
+  return error ? [`${error} These results are partial.`] : [];
+}
+
+// What a failed request says about itself. Status 0 is the engine's "nobody
+// answered", which no login or token repairs.
+export function failedWith(status: number): string {
+  return status === 0 ? "no answer from the host: offline, or it is down" : `status ${status}`;
+}
+
+// Persist a rerank order as a descending score, so the dossier's score-based
+// assembly keeps the on-topic order. Most hosts expose no relevance score, and
+// GitHub's is 1 for every result: left as it is, the items were listed by the
+// alphabetical order of their numbers.
 export function withRankScores(items: RawItem[]): RawItem[] {
   return items.map((it, i) => ({ ...it, score: items.length - i }));
 }

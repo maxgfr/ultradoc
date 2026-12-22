@@ -1,7 +1,7 @@
 import type { RepoRef } from "../types.js";
 import { httpGet } from "../sources/fetch.js";
 import { rankedKeywords } from "../util.js";
-import { rerank, uniqueAttempts, withRankScores } from "./shared.js";
+import { failedWith, partialNotes, rerank, uniqueAttempts, withRankScores } from "./shared.js";
 import type { Provider, RawItem, IssueKind } from "./registry.js";
 
 // Map a Gitea/Forgejo issues-API item to evidence. Gitea returns both issues
@@ -10,6 +10,7 @@ function toItems(arr: any[], kind: IssueKind): RawItem[] {
   const marker = kind === "issue" ? "#" : "!";
   return (arr ?? []).map((it: any) => {
     const num = it.number;
+    const state = it.pull_request?.merged ? "merged" : it.state;
     const labels = (it.labels ?? [])
       .map((l: any) => (typeof l === "string" ? l : l.name))
       .filter(Boolean)
@@ -20,13 +21,13 @@ function toItems(arr: any[], kind: IssueKind): RawItem[] {
       .slice(0, 1200);
     return {
       source: kind,
-      title: `${marker}${num} ${it.title} [${it.state}]`,
+      title: `${marker}${num} ${it.title} [${state}]`,
       ref: `${kind}#${num}`,
       location: it.html_url,
       score: 0, // Gitea exposes no relevance score; withRankScores sets it
-      snippet: `state: ${it.state}${labels ? ` · labels: ${labels}` : ""} · updated: ${it.updated_at ?? "?"}\n\n${body || "(no description)"}`,
+      snippet: `state: ${state}${labels ? ` · labels: ${labels}` : ""} · updated: ${it.updated_at ?? "?"}\n\n${body || "(no description)"}`,
       url: it.html_url,
-      meta: { number: num, state: it.state },
+      meta: { number: num, state },
     };
   });
 }
@@ -36,7 +37,7 @@ async function query(ref: RepoRef, terms: string[], kind: IssueKind, perSource: 
   const q = encodeURIComponent(terms.join(" "));
   const url = `https://${ref.host}/api/v1/repos/${ref.owner}/${ref.repo}/issues?q=${q}&type=${type}&state=all&limit=${perSource}`;
   const r = await httpGet(url, { accept: "application/json", retries: 2 });
-  if (!r.ok) return { items: [], error: `Gitea ${kind} search unavailable (status ${r.status}).` };
+  if (!r.ok) return { items: [], error: `Gitea ${kind} search unavailable (${failedWith(r.status)}).` };
   try {
     const arr = JSON.parse(r.body);
     if (!Array.isArray(arr)) return { items: [], error: `Gitea ${kind} search returned no array.` };
@@ -65,7 +66,7 @@ export const gitea: Provider = {
     for (const terms of uniqueAttempts([ranked.slice(0, 3), ranked.slice(0, 2)])) {
       const { items, error } = await query(ref, terms, kind, perSource * 2);
       if (error) lastError = error;
-      if (items.length) return { items: withRankScores(rerank(items, ranked)).slice(0, perSource), notes: [] };
+      if (items.length) return { items: withRankScores(rerank(items, ranked)).slice(0, perSource), notes: partialNotes(lastError) };
     }
 
     const seen = new Map<string, RawItem>();
@@ -75,7 +76,7 @@ export const gitea: Provider = {
       for (const it of items) if (!seen.has(it.ref)) seen.set(it.ref, it);
     }
     const merged = withRankScores(rerank([...seen.values()], ranked)).slice(0, perSource);
-    if (merged.length) return { items: merged, notes: [] };
+    if (merged.length) return { items: merged, notes: partialNotes(lastError) };
     return { items: [], notes: lastError ? [lastError] : [`No ${kind}s matched the question.`] };
   },
 };

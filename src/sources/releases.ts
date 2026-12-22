@@ -1,10 +1,11 @@
 import { join } from "node:path";
 import type { RunContext, SourceResult, EvidenceItem } from "../types.js";
 import { readText } from "../walk.js";
-import { keywords as extractKeywords, sh, have } from "../util.js";
+import { keywords as extractKeywords, sh, have, topicWords } from "../util.js";
 import { httpGet } from "./fetch.js";
-import { ghAuthHeaders } from "../providers/shared.js";
+import { failedWith, ghAuthHeaders } from "../providers/shared.js";
 import { LIMITS } from "../config.js";
+import { fileUrl } from "../source-url.js";
 
 type RawItem = Omit<EvidenceItem, "id">;
 
@@ -50,6 +51,39 @@ function coverage(text: string, kws: string[]): number {
   return c;
 }
 
+// Lines and characters of a version section worth quoting.
+const EXCERPT_LINES = 30;
+const EXCERPT_CHARS = 1200;
+
+// The first line that answers the most of the question, a keyword counting for
+// more the fewer lines have it. An item used to be quoted from its top, which
+// for a major release is its links and breaking changes: it was selected for a
+// line it did not show, and a claim citing it was supported by nothing.
+function matchLine(lines: string[], kws: string[]): number {
+  const low = lines.map((line) => line.toLowerCase());
+  const weights = kws.map((kw) => ({ kw, weight: 1 / Math.max(1, low.filter((line) => line.includes(kw)).length) }));
+  const scores = low.map((line) => weights.reduce((sum, { kw, weight }) => sum + (line.includes(kw) ? weight : 0), 0));
+  return scores.indexOf(Math.max(...scores));
+}
+
+// The lines of a changelog section to quote, as offsets into it.
+function matchWindow(lines: string[], kws: string[]): { from: number; to: number } {
+  if (lines.length <= EXCERPT_LINES) return { from: 0, to: lines.length };
+  const from = Math.min(Math.max(0, matchLine(lines, kws) - 5), lines.length - EXCERPT_LINES);
+  return { from, to: from + EXCERPT_LINES };
+}
+
+// The part of a release's notes to quote. These are bounded in characters.
+function matchExcerpt(body: string, kws: string[]): string {
+  if (body.length <= EXCERPT_CHARS) return body;
+  const lines = body.split("\n");
+  let start = matchLine(lines, kws);
+  // Context above the match, only as long as it leaves room for the match.
+  for (let room = EXCERPT_CHARS / 4; start > 0 && lines[start - 1]!.length < room; start--) room -= lines[start - 1]!.length + 1;
+  const text = lines.slice(start).join("\n");
+  return `${start > 0 ? "…\n" : ""}${text.slice(0, EXCERPT_CHARS)}${text.length > EXCERPT_CHARS ? "…" : ""}`;
+}
+
 async function githubReleases(ctx: RunContext, kws: string[]): Promise<{ items: RawItem[]; notes: string[] }> {
   const ref = ctx.repoRef;
   const notes: string[] = [];
@@ -71,7 +105,7 @@ async function githubReleases(ctx: RunContext, kws: string[]): Promise<{ items: 
       retries: 2,
     });
     if (!r.ok) {
-      notes.push(`GitHub releases API unavailable (status ${r.status}); used the changelog only.`);
+      notes.push(`GitHub releases API unavailable (${failedWith(r.status)}); used the changelog only.`);
       return { items: [], notes };
     }
     body = r.body;
@@ -114,10 +148,12 @@ export function githubReleaseItems(releases: any[], kws: string[]): RawItem[] {
       ref: `release:${tag}`,
       location: rel.html_url,
       score: cov * 3,
-      snippet: String(rel.body ?? "(no release notes)")
-        .replace(/\r/g, "")
-        .trim()
-        .slice(0, 1200),
+      snippet: matchExcerpt(
+        String(rel.body ?? "(no release notes)")
+          .replace(/\r/g, "")
+          .trim(),
+        kws,
+      ),
       url: rel.html_url,
       meta: { tag, publishedAt: rel.published_at },
     });
@@ -127,7 +163,7 @@ export function githubReleaseItems(releases: any[], kws: string[]): RawItem[] {
 
 export async function releasesSource(ctx: RunContext): Promise<SourceResult> {
   const notes: string[] = [];
-  const kws = extractKeywords(ctx.options.question).map((k) => k.toLowerCase());
+  const kws = topicWords(extractKeywords(ctx.options.question)).map((k) => k.toLowerCase());
   const items: RawItem[] = [];
 
   // Offline half: version sections of the repo's own changelog(s).
@@ -142,15 +178,18 @@ export async function releasesSource(ctx: RunContext): Promise<SourceResult> {
       .filter((x) => x.cov > 0)
       .sort((a, b) => b.cov - a.cov);
     for (const { s, cov } of scored.slice(0, ctx.options.perSource)) {
-      const end = s.start + Math.min(s.lines.length, 30) - 1;
+      const { from, to } = matchWindow(s.lines, kws);
+      const lines = { start: s.start + from, end: s.start + to - 1 };
+      // The date sits on the heading, which the excerpt may no longer include.
+      const date = /\d{4}-\d{2}-\d{2}/.exec(s.lines[0]!)?.[0];
       items.push({
         source: "release",
-        title: `${rel} — version ${s.version}`,
+        title: `${rel} — version ${s.version}${date ? ` (${date})` : ""}`,
         ref: `release:${s.version}`,
-        location: `${rel}:${s.start}-${s.start + s.lines.length - 1}`,
+        location: `${rel}:${lines.start}-${lines.end}`,
         score: cov * 3,
-        snippet: s.lines.slice(0, 30).join("\n"),
-        url: ctx.repoRef.isLocal ? undefined : `${ctx.repoRef.webUrl}/blob/${ctx.index.commit ?? "HEAD"}/${rel}#L${s.start}-L${end}`,
+        snippet: s.lines.slice(from, to).join("\n"),
+        url: fileUrl(ctx.repoRef, ctx.index.commit, rel, lines),
       });
     }
   }
@@ -162,6 +201,8 @@ export async function releasesSource(ctx: RunContext): Promise<SourceResult> {
     const gh = await githubReleases(ctx, kws);
     items.push(...gh.items);
     notes.push(...gh.notes);
+  } else {
+    notes.push("Local checkout: only its changelog was read, not the release notes published on the host.");
   }
 
   return { source: "release", items, notes };

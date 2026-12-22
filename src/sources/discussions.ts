@@ -1,6 +1,6 @@
 import type { RunContext, SourceResult, EvidenceItem } from "../types.js";
 import { sh, have, rankedKeywords } from "../util.js";
-import { rerank, withRankScores } from "../providers/shared.js";
+import { partialNotes, rerank, withRankScores } from "../providers/shared.js";
 
 type RawItem = Omit<EvidenceItem, "id">;
 
@@ -47,6 +47,8 @@ export function discussionItems(nodes: any[]): RawItem[] {
   return items;
 }
 
+const FAILED = "GitHub Discussions search failed (gh api graphql): gh is not logged in, rate-limited or offline. Check `gh auth status`.";
+
 // Named searchDiscussions, not search: the engine exports a `search()` of its
 // own (open-web discovery), and a bare `search` here reads like it at every call
 // site while doing something else entirely.
@@ -89,21 +91,23 @@ export async function discussionsSource(ctx: RunContext): Promise<SourceResult> 
     if (terms.length === 0) continue;
     const items = searchDiscussions(ref.owner, ref.repo, terms, per * 2);
     if (items === undefined) {
-      return { source: "discussion", items: [], notes: ["GitHub Discussions search failed (gh api graphql)."] };
+      return { source: "discussion", items: [], notes: [FAILED] };
     }
     if (items.length) {
       return { source: "discussion", items: withRankScores(rerank(items, ranked).slice(0, per)), notes: [] };
     }
   }
   const seen = new Map<string, RawItem>();
+  let failed = false;
   for (const t of ranked.slice(0, 3)) {
-    const items = searchDiscussions(ref.owner, ref.repo, [t], per * 2) ?? [];
-    for (const it of items) if (!seen.has(it.ref)) seen.set(it.ref, it);
+    const items = searchDiscussions(ref.owner, ref.repo, [t], per * 2);
+    if (!items) failed = true;
+    for (const it of items ?? []) if (!seen.has(it.ref)) seen.set(it.ref, it);
   }
   const merged = withRankScores(rerank([...seen.values()], ranked).slice(0, per));
   return {
     source: "discussion",
     items: merged,
-    notes: merged.length ? [] : ["No discussions matched the question (or the repo has none)."],
+    notes: failed ? (merged.length ? partialNotes(FAILED) : [FAILED]) : merged.length ? [] : ["No discussions matched the question (or the repo has none)."],
   };
 }

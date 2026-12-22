@@ -1,7 +1,7 @@
 import type { RepoRef } from "../types.js";
 import { httpGet } from "../sources/fetch.js";
 import { rankedKeywords } from "../util.js";
-import { gitlabAuthHeaders, rerank, uniqueAttempts, withRankScores } from "./shared.js";
+import { failedWith, gitlabAuthHeaders, partialNotes, rerank, uniqueAttempts, withRankScores } from "./shared.js";
 import type { Provider, RawItem, IssueKind } from "./registry.js";
 
 // One GitLab search request for the given terms (joined; GitLab's `search` is a
@@ -13,7 +13,7 @@ async function query(ref: RepoRef, terms: string[], kind: IssueKind, perSource: 
   const search = encodeURIComponent(terms.join(" "));
   const url = `https://${ref.host}/api/v4/projects/${proj}/${path}?search=${search}&per_page=${perSource}&order_by=updated_at&sort=desc`;
   const r = await httpGet(url, { accept: "application/json", headers: gitlabAuthHeaders(), retries: 2 });
-  if (!r.ok) return { items: [], error: `GitLab ${kind} search unavailable (status ${r.status}).` };
+  if (!r.ok) return { items: [], error: `GitLab ${kind} search unavailable (${failedWith(r.status)}).` };
   try {
     const arr = JSON.parse(r.body);
     if (!Array.isArray(arr)) return { items: [], error: `GitLab ${kind} search returned no array.` };
@@ -63,7 +63,7 @@ export const gitlab: Provider = {
     for (const terms of uniqueAttempts([ranked.slice(0, 3), ranked.slice(0, 2)])) {
       const { items, error } = await query(ref, terms, kind, perSource * 2);
       if (error) lastError = error;
-      if (items.length) return { items: withRankScores(rerank(items, ranked)).slice(0, perSource), notes: [] };
+      if (items.length) return { items: withRankScores(rerank(items, ranked)).slice(0, perSource), notes: partialNotes(lastError) };
     }
 
     // Broad: pool single-term queries over the top-2 keywords, dedupe, rerank.
@@ -74,7 +74,7 @@ export const gitlab: Provider = {
       for (const it of items) if (!seen.has(it.ref)) seen.set(it.ref, it);
     }
     const merged = withRankScores(rerank([...seen.values()], ranked)).slice(0, perSource);
-    if (merged.length) return { items: merged, notes: [] };
+    if (merged.length) return { items: merged, notes: partialNotes(lastError) };
     return { items: [], notes: lastError ? [lastError] : [`No ${kind}s matched the question.`] };
   },
 };

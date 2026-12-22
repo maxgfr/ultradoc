@@ -5,6 +5,10 @@ import { headCommit, resolveRepo } from "./clone.js";
 import { PAGES_DIR } from "./sources/page-cache.js";
 import { MODELS_DIR } from "./index/semantic/model.js";
 
+// Where the engine stages a clone before moving it into place. What an
+// interrupted clone left there is not a repo either.
+const STAGING_DIR = ".partial";
+
 export interface CacheRepo {
   slug: string;
   dir: string;
@@ -70,7 +74,7 @@ export function cacheStatus(): CacheStatus {
   for (const slug of slugs) {
     // Shared cache dirs that are not repos: the materialized docker files and
     // the URL-keyed fetched-page cache (sources/page-cache.ts).
-    if (slug === "compose" || slug === PAGES_DIR || slug === MODELS_DIR) continue;
+    if (slug === "compose" || slug === PAGES_DIR || slug === MODELS_DIR || slug === STAGING_DIR) continue;
     const dir = join(root, slug);
     repos.push({ slug, dir, bytes: dirSize(dir), commit: headCommit(dir) });
   }
@@ -98,13 +102,13 @@ export function cleanRepoCache(opts: { all?: boolean; repo?: string }): { remove
         /* skip */
       }
     }
-    // Neither of these is a repo, so no per-repo removal above reaches them.
+    // None of these is a repo, so no per-repo removal above reaches them.
     // The page cache would otherwise survive its whole 168 h TTL (including
     // entries from an extractor since turned off); the model directory used to
     // be swept only because `status` mistook it for a repo. `--all` means all,
-    // so both go — but they are named in `removed` so the caller can say that
+    // so they all go — but they are named in `removed` so the caller can say that
     // the ~20 MB model will be re-downloaded on the next `semantic pull`.
-    for (const extra of [PAGES_DIR, MODELS_DIR]) {
+    for (const extra of [PAGES_DIR, MODELS_DIR, STAGING_DIR]) {
       const dir = join(root, extra);
       if (!existsSync(dir)) continue;
       try {

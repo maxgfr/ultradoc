@@ -1,5 +1,6 @@
 import type { RunContext, SourceResult, EvidenceItem } from "../types.js";
 import { rankedKeywords } from "../util.js";
+import { failedWith } from "../providers/shared.js";
 import { httpGet, htmlToText } from "./fetch.js";
 
 type RawItem = Omit<EvidenceItem, "id">;
@@ -22,7 +23,7 @@ export async function stackoverflowSource(ctx: RunContext): Promise<SourceResult
 
   const r = await httpGet(url, { accept: "application/json", retries: 2 });
   if (!r.ok) {
-    return { source: "so", items: [], notes: [`StackOverflow search unavailable (status ${r.status}).`] };
+    return { source: "so", items: [], notes: [`StackOverflow search unavailable (${failedWith(r.status)}).`] };
   }
   try {
     const data = JSON.parse(r.body);

@@ -1,11 +1,20 @@
 import type { RepoRef } from "../types.js";
 import { sh, have, rankedKeywords } from "../util.js";
 import { httpGet } from "../sources/fetch.js";
-import { ghAuthHeaders, rerank, uniqueAttempts } from "./shared.js";
+import { failedWith, ghAuthHeaders, partialNotes, rerank, uniqueAttempts, withRankScores } from "./shared.js";
 import type { Provider, RawItem, IssueKind } from "./registry.js";
 
 // Re-exported for tests and for discussions.ts, which share the coverage rerank.
 export { rerank } from "./shared.js";
+
+// One page of GitHub's search answer. It gives up on a slow query and says so in
+// `incomplete_results`, with whatever it had by then: often nothing, which read
+// as "no issue matches".
+function readPage(body: string, kind: IssueKind): { items: RawItem[]; error?: string } {
+  const page = JSON.parse(body);
+  const items = toItems(page.items, kind);
+  return page.incomplete_results ? { items, error: `GitHub ${kind} search timed out on GitHub's side before it finished.` } : { items };
+}
 
 function toItems(raw: any[], kind: IssueKind): RawItem[] {
   return (raw ?? []).map((it) => {
@@ -17,7 +26,9 @@ function toItems(raw: any[], kind: IssueKind): RawItem[] {
       .map((l: any) => (typeof l === "string" ? l : l.name))
       .filter(Boolean)
       .join(", ");
-    const state = it.draft ? "draft" : it.state;
+    // GitHub calls a merged PR "closed", which is also what it calls a rejected
+    // one: "was this change accepted?" had the same evidence either way.
+    const state = it.pull_request?.merged_at ? "merged" : it.draft && it.state === "open" ? "draft" : it.state;
     return {
       source: kind,
       title: `#${it.number} ${it.title} [${state}]`,
@@ -37,16 +48,16 @@ function toItems(raw: any[], kind: IssueKind): RawItem[] {
 
 // Run a single GitHub search/issues query for the given terms. Prefers the `gh`
 // CLI (keyless, authenticated, higher rate limit); falls back to public REST
-// (with GITHUB_TOKEN when set). `rateLimited` signals the caller to stop the
-// relaxation loop instead of burning the remaining unauthenticated quota.
-async function query(ref: RepoRef, terms: string[], kind: IssueKind, perSource: number): Promise<{ items: RawItem[]; error?: string; rateLimited?: boolean }> {
+// (with GITHUB_TOKEN when set). `stop` tells the caller that the next query
+// would fail the same way: the quota is gone, or nobody answers.
+async function query(ref: RepoRef, terms: string[], kind: IssueKind, perSource: number): Promise<{ items: RawItem[]; error?: string; stop?: boolean }> {
   const q = `repo:${ref.owner}/${ref.repo} type:${kind} ${terms.join(" ")}`.trim();
 
   if (have("gh")) {
     const res = sh("gh", ["api", "-X", "GET", "search/issues", "-f", `q=${q}`, "-f", `per_page=${perSource}`, "-f", "sort=updated", "-f", "order=desc"]);
     if (res.ok) {
       try {
-        return { items: toItems(JSON.parse(res.stdout).items, kind) };
+        return readPage(res.stdout, kind);
       } catch {
         /* fall through to REST */
       }
@@ -58,11 +69,11 @@ async function query(ref: RepoRef, terms: string[], kind: IssueKind, perSource: 
   if (!r.ok) {
     const hint = r.rateLimited
       ? `GitHub search rate-limited (keyless ~10/min). Set GITHUB_TOKEN, run \`gh auth login\`, or retry in ~60s.`
-      : `GitHub ${kind} search unavailable (status ${r.status}). Run \`gh auth login\` for higher-rate access.`;
-    return { items: [], error: hint, rateLimited: r.rateLimited };
+      : `GitHub ${kind} search unavailable (${failedWith(r.status)}).${r.status === 0 ? "" : " Run `gh auth login` for higher-rate access."}`;
+    return { items: [], error: hint, stop: r.rateLimited || r.status === 0 };
   }
   try {
-    return { items: toItems(JSON.parse(r.body).items, kind) };
+    return readPage(r.body, kind);
   } catch {
     return { items: [], error: `GitHub ${kind} search returned an unparseable response.` };
   }
@@ -88,11 +99,10 @@ export const github: Provider = {
     // 1) Precise: AND of the 3 then 2 most-specific keywords. Finds tightly
     //    on-topic items when they exist; rank by coverage and return.
     for (const terms of uniqueAttempts([ranked.slice(0, 3), ranked.slice(0, 2)])) {
-      const { items, error, rateLimited } = await query(ref, terms, kind, perSource * 2);
+      const { items, error, stop } = await query(ref, terms, kind, perSource * 2);
       if (error) lastError = error;
-      if (items.length) return { items: rerank(items, ranked).slice(0, perSource), notes: [] };
-      // Rate-limited: every further query would 403 too and burn quota — stop.
-      if (rateLimited) return { items: [], notes: [error!] };
+      if (items.length) return { items: withRankScores(rerank(items, ranked)).slice(0, perSource), notes: partialNotes(lastError) };
+      if (stop) return { items: [], notes: [error!] };
     }
 
     // 2) Broad: union of single-term queries over the top keywords, then re-rank
@@ -102,13 +112,13 @@ export const github: Provider = {
     //    term ("cookieless") gets pooled in and rises to the top by coverage.
     const seen = new Map<string, RawItem>();
     for (const t of ranked.slice(0, 3)) {
-      const { items, error, rateLimited } = await query(ref, [t], kind, perSource * 2);
+      const { items, error, stop } = await query(ref, [t], kind, perSource * 2);
       if (error) lastError = error;
       for (const it of items) if (!seen.has(it.ref)) seen.set(it.ref, it);
-      if (rateLimited) break;
+      if (stop) break;
     }
-    const merged = rerank([...seen.values()], ranked).slice(0, perSource);
-    if (merged.length) return { items: merged, notes: [] };
+    const merged = withRankScores(rerank([...seen.values()], ranked)).slice(0, perSource);
+    if (merged.length) return { items: merged, notes: partialNotes(lastError) };
     return { items: [], notes: lastError ? [lastError] : [`No ${kind}s matched the question.`] };
   },
 };

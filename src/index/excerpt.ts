@@ -1,4 +1,5 @@
 import type { CodeSymbol, EvidenceItem, RepoRef, StructuralIndex } from "../types.js";
+import { fileUrl } from "../source-url.js";
 
 // How a region of a source file becomes a citable evidence item. Everything
 // that decides an excerpt's boundaries, its label and its `location` string
@@ -21,7 +22,9 @@ export function expandWindow(lines: string[], start: number, end: number, anchor
   while (s > 1 && start - s < EXCERPT_PAD && !blank(s - 1)) s--;
   while (e < lines.length && e - end < EXCERPT_PAD && !blank(e + 1)) e++;
   if (e - s + 1 > MAX_EXCERPT_LINES) {
-    let ns = Math.max(s, anchor - Math.floor(MAX_EXCERPT_LINES / 3));
+    // The padding goes before the region does: a declaration longer than the
+    // cap used to give ten of its thirty lines to the function above it.
+    let ns = Math.max(s, Math.min(anchor, start), anchor - Math.floor(MAX_EXCERPT_LINES / 3));
     let ne = ns + MAX_EXCERPT_LINES - 1;
     if (ne > e) {
       ne = e;
@@ -85,7 +88,7 @@ export function codeItem(args: {
     location: `${rel}:${start}-${end}`,
     score: Number(score.toFixed(3)),
     snippet: lines.slice(start - 1, end).join("\n"),
-    url: ref.isLocal ? undefined : `${ref.webUrl}/blob/${index.commit ?? "HEAD"}/${rel}#L${start}-L${end}`,
+    url: fileUrl(ref, index.commit, rel, { start, end }),
     ...(meta ? { meta } : {}),
   };
 }

@@ -31,6 +31,18 @@ export function clip(s: string, max: number): string {
   return s.slice(0, max) + `\n… [truncated ${s.length - max} chars]`;
 }
 
+// Words that say what a question asks of the history, not what to look for in
+// it: "when was X introduced" is about X, and nobody wants the commits or the
+// release notes that wrote the word "introduced".
+const CHANGE_WORD =
+  /^(introduc(e|ed|ing|tion)|add(ed|ing)?|creat(e|ed)|appear(ed)?|chang(e|ed|ing)|remov(e|ed|ing)|delet(e|ed)|renam(e|ed)|deprecat(e|ed)|first|commit(s|ted)?|versions?|releases?|released)$/i;
+
+/** The keywords of a history or release question that name its subject. All of them when none does. */
+export function topicWords(words: string[]): string[] {
+  const topical = words.filter((w) => !CHANGE_WORD.test(w));
+  return topical.length ? topical : words;
+}
+
 // Escape a string for safe inclusion as a literal inside a RegExp.
 // Test, spec, example, fixture and benchmark files — their code is not what a
 // question about the project is usually asking about. Catches both the

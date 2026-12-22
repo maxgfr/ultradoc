@@ -2,10 +2,12 @@ import { describe, it, expect, vi } from "vitest";
 import { discussionItems, discussionsSource } from "../src/sources/discussions.js";
 import type { RunContext, StructuralIndex } from "../src/types.js";
 
-// Force the no-gh path so the source's graceful skip is testable offline.
+// No gh by default, so the source's graceful skip is testable offline; a test
+// that needs one queues what it answers.
+const gh = vi.hoisted(() => ({ replies: [] as { ok: boolean; stdout: string }[] }));
 vi.mock("../src/util.js", async (importOriginal) => {
   const mod = await importOriginal<typeof import("../src/util.js")>();
-  return { ...mod, have: () => false };
+  return { ...mod, have: () => gh.replies.length > 0, sh: () => gh.replies.shift() ?? { ok: false, stdout: "" } };
 });
 
 describe("discussionItems (GraphQL mapper)", () => {
@@ -61,6 +63,14 @@ describe("discussionsSource", () => {
     const res = await discussionsSource(ctx);
     expect(res.items).toEqual([]);
     expect(res.notes.join(" ")).toMatch(/gh CLI/);
+  });
+
+  it("does not read a search that failed half way as an empty forum", async () => {
+    gh.replies = Array.from({ length: 2 }, () => ({ ok: true, stdout: '{"data":{"search":{"nodes":[]}}}' }));
+    const res = await discussionsSource(ctx);
+    expect(res.items).toEqual([]);
+    expect(res.notes.join(" ")).toMatch(/search failed.*gh auth status/);
+    expect(res.notes.join(" ")).not.toMatch(/No discussions matched/);
   });
 
   it("declines non-GitHub hosts", async () => {

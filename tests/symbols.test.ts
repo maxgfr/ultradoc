@@ -62,6 +62,19 @@ describe("symbol drill", () => {
     cleanup();
   });
 
+  it("spends the excerpt of a long declaration on the declaration", async () => {
+    // vite's `warmupFile`: ten of the thirty lines went to the function above
+    // it, and the branch the question was about was cut.
+    const before = ["function other() {", ...Array.from({ length: 12 }, (_, i) => `  a${i}();`), "}"];
+    const long = ["export function longOne() {", ...Array.from({ length: 40 }, (_, i) => `  b${i}();`), "}"];
+    const { dir, cleanup } = repoWith({ "src/long.ts": [...before, ...long].join("\n") });
+    const { items } = symbolEvidence(await contextFor(dir), "longOne");
+    const def = items.find((it) => it.meta?.definition)!;
+    expect(def.snippet).toContain("b26();");
+    expect(def.snippet).not.toContain("a5();");
+    cleanup();
+  });
+
   it("emits snippets `check` re-validates against the tree", async () => {
     const { dir, cleanup } = repoWith(LIB);
     const { items } = symbolEvidence(await contextFor(dir), "retryRequest");

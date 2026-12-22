@@ -2,6 +2,7 @@ import { join } from "node:path";
 import type { RunContext, SourceResult, EvidenceItem } from "../types.js";
 import { readText } from "../walk.js";
 import { buildMatcher } from "../util.js";
+import { fileUrl } from "../source-url.js";
 import { excerptsFromText, nearestHeading } from "./fetch.js";
 import type { FirecrawlOptions } from "./firecrawl.js";
 import { cachedPageText } from "./page-cache.js";
@@ -73,7 +74,7 @@ export async function docsSource(ctx: RunContext): Promise<SourceResult> {
       location: `${d.rel}:${start + 1}-${end}`,
       score: Number(d.score.toFixed(3)),
       snippet: d.lines.slice(start, end).join("\n"),
-      url: ctx.repoRef.isLocal ? undefined : `${ctx.repoRef.webUrl}/blob/${ctx.index.commit ?? "HEAD"}/${d.rel}`,
+      url: fileUrl(ctx.repoRef, ctx.index.commit, d.rel, { start: start + 1, end }),
       meta: heading ? { heading } : undefined,
     });
   }

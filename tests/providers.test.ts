@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { rerank, github } from "../src/providers/github.js";
 import { providerFor } from "../src/providers/registry.js";
+import { assignIds } from "../src/dossier.js";
 import * as util from "../src/util.js";
 import type { EvidenceItem, RepoRef } from "../src/types.js";
 
@@ -39,6 +40,62 @@ describe("providerFor", () => {
     expect(providerFor("github.com").name).toBe("github");
     expect(providerFor("gitlab.com").name).toBe("gitlab");
     expect(providerFor("bitbucket.org").name).toBe("generic");
+  });
+});
+
+describe("github search that did not finish", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const ref: RepoRef = { raw: "o/r", host: "github.com", owner: "o", repo: "r", isLocal: false, slug: "o-r" };
+  const answer =
+    (body: unknown, status = 200, headers = {}) =>
+    async () =>
+      new Response(JSON.stringify(body), { status, headers });
+  const hit = { number: 7, title: "cookieless mode", state: "open", html_url: "https://github.com/o/r/issues/7", body: "x" };
+  const search = (...answers: (() => Promise<Response>)[]) => {
+    vi.spyOn(util, "have").mockReturnValue(false);
+    const last = answers[answers.length - 1]!;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => (answers.shift() ?? last)()),
+    );
+    return github.search(ref, "how does cookieless tracking consent work", "issue", 6);
+  };
+
+  it("says the results are partial when the quota ran out half way", async () => {
+    const limited = answer({}, 403, { "x-ratelimit-remaining": "0" });
+    const none = answer({ items: [] });
+    const out = await search(none, none, answer({ items: [hit] }), limited);
+    expect(out.items.map((i) => i.ref)).toEqual(["issue#7"]);
+    expect(out.notes.join(" ")).toMatch(/rate-limited.*partial/i);
+  });
+
+  it("tells a merged PR from one that was turned down", async () => {
+    const pr = (number: number, merged_at: string | null) => ({ ...hit, number, state: "closed", pull_request: { merged_at } });
+    const { items } = await search(answer({ items: [pr(1, "2023-10-16T00:00:00Z"), pr(2, null)] }));
+    expect(items.map((i) => i.title)).toEqual(["#1 cookieless mode [merged]", "#2 cookieless mode [closed]"]);
+    expect(items[0]!.snippet).toContain("state: merged");
+  });
+
+  it("keeps the on-topic order in the score the dossier sorts by", async () => {
+    // GitHub scores every result 1, so the reranked order was dropped and the
+    // items came out by the alphabetical order of their numbers.
+    const issue = (number: number, title: string) => ({ ...hit, number, title, score: 1 });
+    const { items } = await search(answer({ items: [issue(12, "tracking"), issue(700, "cookieless tracking consent")] }));
+    expect(assignIds([{ source: "issue", items, notes: [] }]).map((i) => i.ref)).toEqual(["issue#700", "issue#12"]);
+  });
+
+  it("does not read GitHub giving up as nothing matching", async () => {
+    const out = await search(answer({ incomplete_results: true, items: [] }));
+    expect(out.notes.join(" ")).toMatch(/timed out/i);
+    expect(out.notes.join(" ")).not.toMatch(/No issues matched/);
+  });
+
+  it("does not offer a login as the cure for being offline", async () => {
+    const out = await search(async () => {
+      throw new TypeError("fetch failed");
+    });
+    expect(out.notes.join(" ")).toMatch(/offline/);
+    expect(out.notes.join(" ")).not.toMatch(/gh auth login/);
   });
 });
 

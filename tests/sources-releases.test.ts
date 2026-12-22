@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { resolve } from "node:path";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { changelogSections, githubReleaseItems, releasesSource } from "../src/sources/releases.js";
 import { buildIndex } from "../src/index/structural.js";
 import { resolveRepo } from "../src/clone.js";
@@ -7,14 +9,14 @@ import type { RunContext } from "../src/types.js";
 
 const LIB = resolve("tests/fixtures/sample-lib");
 
-function ctxFor(question: string): RunContext {
-  const repoRef = resolveRepo(LIB);
+function ctxFor(question: string, repo = LIB): RunContext {
+  const repoRef = resolveRepo(repo);
   return {
     repoRef,
-    repoDir: LIB,
-    index: buildIndex(LIB, repoRef.slug),
+    repoDir: repo,
+    index: buildIndex(repo, repoRef.slug),
     options: {
-      repo: LIB,
+      repo,
       question,
       sources: ["release"],
       semantic: false,
@@ -51,6 +53,27 @@ describe("releasesSource (offline changelog half)", () => {
   });
 });
 
+describe("releasesSource on a long version section", () => {
+  it("quotes the lines that matched, with the date the heading carried", async () => {
+    // vite's 6.0.0 section is 290 lines: its first 30 were quoted as evidence
+    // about `server.warmup`, which appears 118 lines further down.
+    const repo = mkdtempSync(join(tmpdir(), "ultradoc-rel-"));
+    const filler = Array.from({ length: 100 }, (_, i) => `- server fix number ${i}`);
+    writeFileSync(join(repo, "CHANGELOG.md"), ["# Changelog", "", "## 6.0.0 (2024-11-26)", ...filler, "- handle warmup glob hang", ...filler].join("\n"));
+    const res = await releasesSource(ctxFor("when was server.warmup added?", repo));
+    expect(res.items).toHaveLength(1);
+    const [item] = res.items;
+    expect(item!.title).toContain("version 6.0.0 (2024-11-26)");
+    expect(item!.snippet).toContain("handle warmup glob hang");
+    expect(item!.snippet.split("\n")).toHaveLength(30);
+    // The location names the quoted lines, not the whole section.
+    const [, start, end] = /:(\d+)-(\d+)$/.exec(item!.location!)!;
+    const file = readFileSync(join(repo, "CHANGELOG.md"), "utf8").split("\n");
+    expect(file.slice(Number(start) - 1, Number(end)).join("\n")).toBe(item!.snippet);
+    rmSync(repo, { recursive: true, force: true });
+  });
+});
+
 describe("githubReleaseItems (REST mapper)", () => {
   const canned = [
     {
@@ -75,5 +98,12 @@ describe("githubReleaseItems (REST mapper)", () => {
     expect(items[0]!.ref).toBe("release:v5.2.0");
     expect(items[0]!.url).toContain("/releases/tag/v5.2.0");
     expect(items[0]!.title).toContain("2024-04-02");
+  });
+
+  it("quotes the part of long notes that mentions the keyword", () => {
+    const body = `${"- Something else entirely, at some length.\n".repeat(60)}- Heartbeat ping interval is now configurable.\n${"- And more.\n".repeat(60)}`;
+    const [item] = githubReleaseItems([{ ...canned[0], body }], ["heartbeat"]);
+    expect(item!.snippet).toContain("Heartbeat ping interval");
+    expect(item!.snippet.length).toBeLessThan(1300);
   });
 });

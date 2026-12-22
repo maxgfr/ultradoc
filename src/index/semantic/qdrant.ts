@@ -6,6 +6,7 @@ import { readText } from "../../walk.js";
 import { httpGet, httpJson } from "../../sources/fetch.js";
 import { mapLimit } from "../../util.js";
 import { LIMITS } from "../../config.js";
+import { fileUrl } from "../../source-url.js";
 
 export interface SemanticResult {
   available: boolean;
@@ -261,7 +262,7 @@ export async function qdrantSearch(ctx: RunContext): Promise<SemanticResult> {
       location: loc,
       score: Number((hit.score ?? 0).toFixed(4)),
       snippet: p.snippet ?? "",
-      url: ctx.repoRef.isLocal ? undefined : `${ctx.repoRef.webUrl}/blob/${ctx.index.commit ?? "HEAD"}/${p.rel}#L${p.start}-L${p.end}`,
+      url: fileUrl(ctx.repoRef, ctx.index.commit, String(p.rel), { start: p.start, end: p.end }),
       meta: { semantic: true },
     };
   });

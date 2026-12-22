@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 
 // src/cli.ts
-import { join as join56, resolve as resolve14 } from "path";
+import { join as join56, resolve as resolve15 } from "path";
 import { pathToFileURL as pathToFileURL4, fileURLToPath as fileURLToPath4 } from "url";
-import { existsSync as existsSync27, realpathSync as realpathSync10 } from "fs";
+import { existsSync as existsSync28, realpathSync as realpathSync10 } from "fs";
 
 // src/vendor/codeindex-engine.mjs
 import { spawnSync } from "child_process";
@@ -42639,6 +42639,11 @@ import { join as join38 } from "path";
 
 // src/util.ts
 import "child_process";
+var CHANGE_WORD = /^(introduc(e|ed|ing|tion)|add(ed|ing)?|creat(e|ed)|appear(ed)?|chang(e|ed|ing)|remov(e|ed|ing)|delet(e|ed)|renam(e|ed)|deprecat(e|ed)|first|commit(s|ted)?|versions?|releases?|released)$/i;
+function topicWords(words) {
+  const topical = words.filter((w) => !CHANGE_WORD.test(w));
+  return topical.length ? topical : words;
+}
 function looksLikeTestFile(rel2) {
   if (/(^|\/)(tests?|__tests__|specs?|fixtures?|examples?|benchmarks?|e2e)\//i.test(rel2)) return true;
   const base3 = (rel2.split("/").pop() ?? "").toLowerCase();
@@ -43066,6 +43071,147 @@ function bm25(docs, terms, N2, df, k1 = 1.2, b = 0.75) {
   return scores;
 }
 
+// src/sources/fetch.ts
+function excerptsFromText(text, url, title, source2, question, perSource) {
+  const perDoc = Math.min(2, Math.max(1, perSource));
+  return excerptWindows(text, question, { perDoc }).map((w) => ({
+    source: source2,
+    title: w.heading ? `${title} \xA7 ${w.heading}` : title,
+    ref: url,
+    location: `${url}#~${w.start + 1}`,
+    score: Number((w.score + 1).toFixed(3)),
+    snippet: w.snippet,
+    url,
+    meta: w.heading ? { heading: w.heading } : void 0
+  }));
+}
+
+// src/providers/shared.ts
+function ghAuthHeaders() {
+  const token = process.env.GITHUB_TOKEN?.trim();
+  return token ? { authorization: `Bearer ${token}` } : {};
+}
+function gitlabAuthHeaders() {
+  const token = process.env.GITLAB_TOKEN?.trim();
+  return token ? { "private-token": token } : {};
+}
+function rerank(items, ranked) {
+  const terms = ranked.map((t) => t.toLowerCase());
+  const coverage2 = (it) => {
+    const hay = `${it.title} ${it.snippet}`.toLowerCase();
+    let c2 = 0;
+    for (const t of terms) if (hay.includes(t)) c2++;
+    return c2;
+  };
+  return items.map((it) => ({ it, c: coverage2(it), s: it.score })).sort((a, b) => b.c - a.c || b.s - a.s).map((x) => x.it);
+}
+function uniqueAttempts(lists) {
+  const seen = /* @__PURE__ */ new Set();
+  const out2 = [];
+  for (const l of lists) {
+    const key = l.join(" ");
+    if (l.length && !seen.has(key)) {
+      seen.add(key);
+      out2.push(l);
+    }
+  }
+  return out2;
+}
+function partialNotes(error) {
+  return error ? [`${error} These results are partial.`] : [];
+}
+function failedWith(status) {
+  return status === 0 ? "no answer from the host: offline, or it is down" : `status ${status}`;
+}
+function withRankScores(items) {
+  return items.map((it, i2) => ({ ...it, score: items.length - i2 }));
+}
+
+// src/providers/gitea.ts
+function toItems(arr, kind) {
+  const marker = kind === "issue" ? "#" : "!";
+  return (arr ?? []).map((it) => {
+    const num4 = it.number;
+    const state = it.pull_request?.merged ? "merged" : it.state;
+    const labels = (it.labels ?? []).map((l) => typeof l === "string" ? l : l.name).filter(Boolean).join(", ");
+    const body2 = String(it.body ?? "").replace(/\r/g, "").trim().slice(0, 1200);
+    return {
+      source: kind,
+      title: `${marker}${num4} ${it.title} [${state}]`,
+      ref: `${kind}#${num4}`,
+      location: it.html_url,
+      score: 0,
+      // Gitea exposes no relevance score; withRankScores sets it
+      snippet: `state: ${state}${labels ? ` \xB7 labels: ${labels}` : ""} \xB7 updated: ${it.updated_at ?? "?"}
+
+${body2 || "(no description)"}`,
+      url: it.html_url,
+      meta: { number: num4, state }
+    };
+  });
+}
+async function query(ref2, terms, kind, perSource) {
+  const type = kind === "issue" ? "issues" : "pulls";
+  const q = encodeURIComponent(terms.join(" "));
+  const url = `https://${ref2.host}/api/v1/repos/${ref2.owner}/${ref2.repo}/issues?q=${q}&type=${type}&state=all&limit=${perSource}`;
+  const r = await httpGet(url, { accept: "application/json", retries: 2 });
+  if (!r.ok) return { items: [], error: `Gitea ${kind} search unavailable (${failedWith(r.status)}).` };
+  try {
+    const arr = JSON.parse(r.body);
+    if (!Array.isArray(arr)) return { items: [], error: `Gitea ${kind} search returned no array.` };
+    return { items: toItems(arr, kind) };
+  } catch {
+    return { items: [], error: `Gitea ${kind} search returned an unparseable response.` };
+  }
+}
+var gitea = {
+  name: "gitea",
+  matches: (host) => /(^|\.)codeberg\.org$/i.test(host) || /gitea|forgejo/i.test(host),
+  async search(ref2, question, kind, perSource) {
+    if (!ref2.owner || !ref2.repo) {
+      return { items: [], notes: ["No owner/repo resolved; cannot query Gitea issues/PRs."] };
+    }
+    const ranked = rankedKeywords2(question);
+    if (ranked.length === 0) return { items: [], notes: [`No keywords to search ${kind}s.`] };
+    let lastError;
+    for (const terms of uniqueAttempts([ranked.slice(0, 3), ranked.slice(0, 2)])) {
+      const { items, error } = await query(ref2, terms, kind, perSource * 2);
+      if (error) lastError = error;
+      if (items.length) return { items: withRankScores(rerank(items, ranked)).slice(0, perSource), notes: partialNotes(lastError) };
+    }
+    const seen = /* @__PURE__ */ new Map();
+    for (const t of ranked.slice(0, 2)) {
+      const { items, error } = await query(ref2, [t], kind, perSource * 2);
+      if (error) lastError = error;
+      for (const it of items) if (!seen.has(it.ref)) seen.set(it.ref, it);
+    }
+    const merged = withRankScores(rerank([...seen.values()], ranked)).slice(0, perSource);
+    if (merged.length) return { items: merged, notes: partialNotes(lastError) };
+    return { items: [], notes: lastError ? [lastError] : [`No ${kind}s matched the question.`] };
+  }
+};
+
+// src/source-url.ts
+var isBitbucket = (host) => /(^|\.)bitbucket\.org$/i.test(host);
+function fileUrl(ref2, commit, rel2, lines) {
+  if (ref2.isLocal) return void 0;
+  const path = rel2.split("/").map(encodeURIComponent).join("/");
+  if (isBitbucket(ref2.host)) {
+    return `${ref2.webUrl}/src/${commit ?? "HEAD"}/${path}${lines ? `#lines-${lines.start}:${lines.end}` : ""}`;
+  }
+  const anchor = lines ? `#L${lines.start}-L${lines.end}` : "";
+  const markdown = !!lines && /\.(md|mdx|markdown)$/i.test(rel2);
+  if (gitea.matches(ref2.host)) {
+    const view = commit ? `src/commit/${commit}` : "src";
+    return `${ref2.webUrl}/${view}/${path}${markdown ? "?display=source" : ""}${anchor}`;
+  }
+  return `${ref2.webUrl}/blob/${commit ?? "HEAD"}/${path}${markdown ? "?plain=1" : ""}${anchor}`;
+}
+function commitUrl(ref2, sha2) {
+  if (ref2.isLocal) return void 0;
+  return `${ref2.webUrl}/${isBitbucket(ref2.host) ? "commits" : "commit"}/${sha2}`;
+}
+
 // src/index/excerpt.ts
 var MAX_EXCERPT_LINES = 30;
 var EXCERPT_PAD = 8;
@@ -43076,7 +43222,7 @@ function expandWindow(lines, start2, end, anchor) {
   while (s > 1 && start2 - s < EXCERPT_PAD && !blank2(s - 1)) s--;
   while (e < lines.length && e - end < EXCERPT_PAD && !blank2(e + 1)) e++;
   if (e - s + 1 > MAX_EXCERPT_LINES) {
-    let ns = Math.max(s, anchor - Math.floor(MAX_EXCERPT_LINES / 3));
+    let ns = Math.max(s, Math.min(anchor, start2), anchor - Math.floor(MAX_EXCERPT_LINES / 3));
     let ne = ns + MAX_EXCERPT_LINES - 1;
     if (ne > e) {
       ne = e;
@@ -43116,7 +43262,7 @@ function codeItem(args2) {
     location: `${rel2}:${start2}-${end}`,
     score: Number(score.toFixed(3)),
     snippet: lines.slice(start2 - 1, end).join("\n"),
-    url: ref2.isLocal ? void 0 : `${ref2.webUrl}/blob/${index.commit ?? "HEAD"}/${rel2}#L${start2}-L${end}`,
+    url: fileUrl(ref2, index.commit, rel2, { start: start2, end }),
     ...meta ? { meta } : {}
   };
 }
@@ -43540,23 +43686,6 @@ function codeExcerptWindows(lines, matcher, sym, fh, callLines, fileSyms = []) {
 // src/index/semantic/qdrant.ts
 import { existsSync as existsSync17, readFileSync as readFileSync27, writeFileSync as writeFileSync9, mkdirSync as mkdirSync11 } from "fs";
 import { join as join41, dirname as dirname10 } from "path";
-
-// src/sources/fetch.ts
-function excerptsFromText(text, url, title, source2, question, perSource) {
-  const perDoc = Math.min(2, Math.max(1, perSource));
-  return excerptWindows(text, question, { perDoc }).map((w) => ({
-    source: source2,
-    title: w.heading ? `${title} \xA7 ${w.heading}` : title,
-    ref: url,
-    location: `${url}#~${w.start + 1}`,
-    score: Number((w.score + 1).toFixed(3)),
-    snippet: w.snippet,
-    url,
-    meta: w.heading ? { heading: w.heading } : void 0
-  }));
-}
-
-// src/index/semantic/qdrant.ts
 var QDRANT = (process.env.ULTRADOC_QDRANT || "http://localhost:6333").replace(/\/$/, "");
 var OLLAMA = (process.env.ULTRADOC_OLLAMA || "http://localhost:11434").replace(/\/$/, "");
 var EMBED_MODEL = process.env.ULTRADOC_EMBED_MODEL || "nomic-embed-text";
@@ -43726,7 +43855,7 @@ async function qdrantSearch(ctx) {
       location: loc,
       score: Number((hit.score ?? 0).toFixed(4)),
       snippet: p.snippet ?? "",
-      url: ctx.repoRef.isLocal ? void 0 : `${ctx.repoRef.webUrl}/blob/${ctx.index.commit ?? "HEAD"}/${p.rel}#L${p.start}-L${p.end}`,
+      url: fileUrl(ctx.repoRef, ctx.index.commit, String(p.rel), { start: p.start, end: p.end }),
       meta: { semantic: true }
     };
   });
@@ -44071,7 +44200,7 @@ async function docsSource(ctx) {
       location: `${d.rel}:${start2 + 1}-${end}`,
       score: Number(d.score.toFixed(3)),
       snippet: d.lines.slice(start2, end).join("\n"),
-      url: ctx.repoRef.isLocal ? void 0 : `${ctx.repoRef.webUrl}/blob/${ctx.index.commit ?? "HEAD"}/${d.rel}`,
+      url: fileUrl(ctx.repoRef, ctx.index.commit, d.rel, { start: start2 + 1, end }),
       meta: heading ? { heading } : void 0
     });
   }
@@ -44094,43 +44223,6 @@ async function docsSource(ctx) {
 
 // src/sources/releases.ts
 import { join as join47 } from "path";
-
-// src/providers/shared.ts
-function ghAuthHeaders() {
-  const token = process.env.GITHUB_TOKEN?.trim();
-  return token ? { authorization: `Bearer ${token}` } : {};
-}
-function gitlabAuthHeaders() {
-  const token = process.env.GITLAB_TOKEN?.trim();
-  return token ? { "private-token": token } : {};
-}
-function rerank(items, ranked) {
-  const terms = ranked.map((t) => t.toLowerCase());
-  const coverage2 = (it) => {
-    const hay = `${it.title} ${it.snippet}`.toLowerCase();
-    let c2 = 0;
-    for (const t of terms) if (hay.includes(t)) c2++;
-    return c2;
-  };
-  return items.map((it) => ({ it, c: coverage2(it), s: it.score })).sort((a, b) => b.c - a.c || b.s - a.s).map((x) => x.it);
-}
-function uniqueAttempts(lists) {
-  const seen = /* @__PURE__ */ new Set();
-  const out2 = [];
-  for (const l of lists) {
-    const key = l.join(" ");
-    if (l.length && !seen.has(key)) {
-      seen.add(key);
-      out2.push(l);
-    }
-  }
-  return out2;
-}
-function withRankScores(items) {
-  return items.map((it, i2) => ({ ...it, score: items.length - i2 }));
-}
-
-// src/sources/releases.ts
 var CHANGELOG_RE = /(^|\/)(changelog|changes|history|news|releases?)(\.[a-z0-9]+)?$/i;
 var VERSION_HEADING_RE = /^(#{1,4}\s*\[?v?\d+\.\d+|v?\d+\.\d+(\.\d+)?\s*[/(—-])/;
 function changelogSections(file, content) {
@@ -44156,6 +44248,27 @@ function coverage(text, kws) {
   for (const kw of kws) if (low.includes(kw)) c2++;
   return c2;
 }
+var EXCERPT_LINES = 30;
+var EXCERPT_CHARS = 1200;
+function matchLine(lines, kws) {
+  const low = lines.map((line2) => line2.toLowerCase());
+  const weights = kws.map((kw) => ({ kw, weight: 1 / Math.max(1, low.filter((line2) => line2.includes(kw)).length) }));
+  const scores = low.map((line2) => weights.reduce((sum, { kw, weight }) => sum + (line2.includes(kw) ? weight : 0), 0));
+  return scores.indexOf(Math.max(...scores));
+}
+function matchWindow(lines, kws) {
+  if (lines.length <= EXCERPT_LINES) return { from: 0, to: lines.length };
+  const from = Math.min(Math.max(0, matchLine(lines, kws) - 5), lines.length - EXCERPT_LINES);
+  return { from, to: from + EXCERPT_LINES };
+}
+function matchExcerpt(body2, kws) {
+  if (body2.length <= EXCERPT_CHARS) return body2;
+  const lines = body2.split("\n");
+  let start2 = matchLine(lines, kws);
+  for (let room = EXCERPT_CHARS / 4; start2 > 0 && lines[start2 - 1].length < room; start2--) room -= lines[start2 - 1].length + 1;
+  const text = lines.slice(start2).join("\n");
+  return `${start2 > 0 ? "\u2026\n" : ""}${text.slice(0, EXCERPT_CHARS)}${text.length > EXCERPT_CHARS ? "\u2026" : ""}`;
+}
 async function githubReleases(ctx, kws) {
   const ref2 = ctx.repoRef;
   const notes = [];
@@ -44176,7 +44289,7 @@ async function githubReleases(ctx, kws) {
       retries: 2
     });
     if (!r.ok) {
-      notes.push(`GitHub releases API unavailable (status ${r.status}); used the changelog only.`);
+      notes.push(`GitHub releases API unavailable (${failedWith(r.status)}); used the changelog only.`);
       return { items: [], notes };
     }
     body2 = r.body;
@@ -44215,7 +44328,10 @@ ${rel2.body ?? ""}`;
       ref: `release:${tag}`,
       location: rel2.html_url,
       score: cov * 3,
-      snippet: String(rel2.body ?? "(no release notes)").replace(/\r/g, "").trim().slice(0, 1200),
+      snippet: matchExcerpt(
+        String(rel2.body ?? "(no release notes)").replace(/\r/g, "").trim(),
+        kws
+      ),
       url: rel2.html_url,
       meta: { tag, publishedAt: rel2.published_at }
     });
@@ -44224,7 +44340,7 @@ ${rel2.body ?? ""}`;
 }
 async function releasesSource(ctx) {
   const notes = [];
-  const kws = keywords2(ctx.options.question).map((k) => k.toLowerCase());
+  const kws = topicWords(keywords2(ctx.options.question)).map((k) => k.toLowerCase());
   const items = [];
   const changelogs = ctx.index.docFiles.filter(
     (rel2) => CHANGELOG_RE.test(rel2) && (!ctx.scopeDir || rel2.startsWith(ctx.scopeDir + "/")) && !/(^|\/)(node_modules|vendor|fixtures?)\//i.test(rel2)
@@ -44234,15 +44350,17 @@ async function releasesSource(ctx) {
     if (!content) continue;
     const scored = changelogSections(rel2, content).map((s) => ({ s, cov: coverage(s.lines.join("\n"), kws) })).filter((x) => x.cov > 0).sort((a, b) => b.cov - a.cov);
     for (const { s, cov } of scored.slice(0, ctx.options.perSource)) {
-      const end = s.start + Math.min(s.lines.length, 30) - 1;
+      const { from, to } = matchWindow(s.lines, kws);
+      const lines = { start: s.start + from, end: s.start + to - 1 };
+      const date = /\d{4}-\d{2}-\d{2}/.exec(s.lines[0])?.[0];
       items.push({
         source: "release",
-        title: `${rel2} \u2014 version ${s.version}`,
+        title: `${rel2} \u2014 version ${s.version}${date ? ` (${date})` : ""}`,
         ref: `release:${s.version}`,
-        location: `${rel2}:${s.start}-${s.start + s.lines.length - 1}`,
+        location: `${rel2}:${lines.start}-${lines.end}`,
         score: cov * 3,
-        snippet: s.lines.slice(0, 30).join("\n"),
-        url: ctx.repoRef.isLocal ? void 0 : `${ctx.repoRef.webUrl}/blob/${ctx.index.commit ?? "HEAD"}/${rel2}#L${s.start}-L${end}`
+        snippet: s.lines.slice(from, to).join("\n"),
+        url: fileUrl(ctx.repoRef, ctx.index.commit, rel2, lines)
       });
     }
   }
@@ -44252,13 +44370,24 @@ async function releasesSource(ctx) {
     const gh = await githubReleases(ctx, kws);
     items.push(...gh.items);
     notes.push(...gh.notes);
+  } else {
+    notes.push("Local checkout: only its changelog was read, not the release notes published on the host.");
   }
   return { source: "release", items, notes };
 }
 
 // src/sources/history.ts
+import { existsSync as existsSync21, readFileSync as readFileSync30 } from "fs";
+import { resolve as resolve13 } from "path";
 function looksLikeIdentifier(kw) {
   return /[A-Z_.]/.test(kw.slice(1)) || /^[a-z]+[A-Z]/.test(kw);
+}
+var NEWEST = 5;
+function shallowBoundary2(repoDir) {
+  const res = sh2("git", ["-C", repoDir, "rev-parse", "--git-path", "shallow"], { timeoutMs: 1e4 });
+  const file = resolve13(repoDir, res.stdout.trim());
+  if (!res.ok || !existsSync21(file)) return /* @__PURE__ */ new Set();
+  return new Set(readFileSync30(file, "utf8").split(/\s+/).filter(Boolean));
 }
 async function historySource(ctx) {
   const notes = [];
@@ -44267,12 +44396,14 @@ async function historySource(ctx) {
   if (!depth.ok && /not a git|not installed/i.test(depth.note ?? "")) {
     return { source: "history", items: [], notes };
   }
-  const ranked = rankedKeywords2(ctx.options.question).slice(0, 3);
+  const ranked = topicWords(rankedKeywords2(ctx.options.question)).slice(0, 3);
   if (ranked.length === 0) {
     return { source: "history", items: [], notes: [...notes, "No keywords to search the history for."] };
   }
-  const hits = /* @__PURE__ */ new Map();
-  for (const kw of ranked) {
+  const boundary = shallowBoundary2(ctx.repoDir);
+  const pathspec = ctx.scopeDir ? ["--", ctx.scopeDir] : [];
+  const dropped = /* @__PURE__ */ new Set();
+  const touching = (kw, limit) => {
     const pickaxe = looksLikeIdentifier(kw) ? `-G${kw}` : `-S${kw}`;
     const res = sh2(
       "git",
@@ -44281,45 +44412,80 @@ async function historySource(ctx) {
         ctx.repoDir,
         "log",
         pickaxe,
-        "--format=%h%x09%ad%x09%an%x09%s",
+        "--format=%H%x09%h%x09%ad%x09%an%x09%s",
         "--date=short",
-        "--max-count=5",
+        ...limit ? [`--max-count=${limit}`] : [],
         "--no-merges",
-        ...ctx.scopeDir ? ["--", ctx.scopeDir] : []
+        ...pathspec
       ],
-      { timeoutMs: 12e4 }
+      { timeoutMs: limit ? 12e4 : 6e4 }
     );
-    if (!res.ok) {
-      notes.push(`git log ${pickaxe.slice(0, 2)} "${kw}" failed or timed out.`);
+    if (!res.ok) return void 0;
+    const rows = [];
+    for (const line2 of res.stdout.split("\n")) {
+      const [full, sha2, date, author, ...rest] = line2.split("	");
+      if (!full || !sha2 || !date) continue;
+      if (boundary.has(full)) dropped.add(sha2);
+      else rows.push({ full, sha: sha2, date, author: author ?? "?", subject: rest.join("	") });
+    }
+    return rows;
+  };
+  const hits = /* @__PURE__ */ new Map();
+  const record2 = (row, kw) => {
+    const hit = hits.get(row.sha) ?? { ...row, kws: /* @__PURE__ */ new Set() };
+    hit.kws.add(kw);
+    hits.set(row.sha, hit);
+    return hit;
+  };
+  const newest = /* @__PURE__ */ new Map();
+  for (const kw of ranked) {
+    const rows = touching(kw, NEWEST);
+    if (!rows) {
+      notes.push(`git log pickaxe for "${kw}" failed or timed out.`);
       continue;
     }
-    for (const line2 of res.stdout.split("\n")) {
-      if (!line2.trim()) continue;
-      const [sha2, date, author, ...rest] = line2.split("	");
-      if (!sha2 || !date) continue;
-      const hit = hits.get(sha2) ?? { sha: sha2, date, author: author ?? "?", subject: rest.join("	"), kws: /* @__PURE__ */ new Set() };
-      hit.kws.add(kw);
-      hits.set(sha2, hit);
+    for (const row of rows) record2(row, kw);
+    if (rows.length) newest.set(kw, rows);
+  }
+  const filesWith = (kw) => {
+    const res = sh2("git", ["-C", ctx.repoDir, "grep", "-l", "-F", "-e", kw, ...pathspec], { timeoutMs: 3e4 });
+    return res.stdout.split("\n").filter(Boolean).length;
+  };
+  const subject = [...newest.keys()].map((kw) => ({ kw, files: filesWith(kw) })).sort((a, b) => a.files - b.files)[0]?.kw;
+  let earliest;
+  if (subject) {
+    const recent = newest.get(subject);
+    const all = recent.length < NEWEST ? recent : touching(subject);
+    if (all?.length) earliest = record2(all[all.length - 1], subject);
+    if (!all) notes.push(`The earliest commit touching "${subject}" could not be read in time; the commits below are the newest ones, not its introduction.`);
+    else if (all.length > NEWEST) {
+      notes.push(`History lists the ${NEWEST} newest commits per keyword plus the earliest one for "${subject}" (${all.length} commits touch it).`);
     }
   }
-  const top = [...hits.values()].sort((a, b) => b.kws.size - a.kws.size || b.date.localeCompare(a.date)).slice(0, ctx.options.perSource);
+  if (dropped.size) {
+    notes.push(`Left out ${[...dropped].join(", ")}: this clone is cut there, so git shows it adding every line and it dates nothing.`);
+  }
+  const per = ctx.options.perSource;
+  const top = [...hits.values()].sort((a, b) => b.kws.size - a.kws.size || b.date.localeCompare(a.date)).slice(0, per);
+  if (earliest && !top.includes(earliest) && per > 1) top[top.length - 1] = earliest;
   const items = [];
   for (const c2 of top) {
     const show = sh2("git", ["-C", ctx.repoDir, "show", "--stat", "-s", "--format=%B", c2.sha], {
       timeoutMs: 3e4
     });
     const body2 = show.ok ? show.stdout.replace(/\r/g, "").trim().slice(0, 1200) : c2.subject;
+    const first = c2 === earliest ? ` \xB7 earliest commit in the available history that touches "${subject}"` : "";
     items.push({
       source: "history",
-      title: `${c2.sha} ${c2.subject} (${c2.date})`,
+      title: `${c2.sha} ${c2.subject} (${c2.date})${first}`,
       ref: `commit:${c2.sha}`,
       location: c2.sha,
       score: c2.kws.size * 3,
-      snippet: `${c2.date} \xB7 ${c2.author} \xB7 matched: ${[...c2.kws].join(", ")}
+      snippet: `${c2.date} \xB7 ${c2.author} \xB7 matched: ${[...c2.kws].join(", ")}${first}
 
 ${body2}`,
-      url: ctx.repoRef.isLocal ? void 0 : `${ctx.repoRef.webUrl}/commit/${c2.sha}`,
-      meta: { sha: c2.sha, date: c2.date, matchedKeywords: [...c2.kws] }
+      url: commitUrl(ctx.repoRef, c2.sha),
+      meta: { sha: c2.sha, date: c2.date, matchedKeywords: [...c2.kws], ...first ? { earliest: true } : {} }
     });
   }
   if (items.length === 0) notes.push("No commit history matched the question's keywords.");
@@ -44327,11 +44493,16 @@ ${body2}`,
 }
 
 // src/providers/github.ts
-function toItems(raw, kind) {
+function readPage(body2, kind) {
+  const page = JSON.parse(body2);
+  const items = toItems2(page.items, kind);
+  return page.incomplete_results ? { items, error: `GitHub ${kind} search timed out on GitHub's side before it finished.` } : { items };
+}
+function toItems2(raw, kind) {
   return (raw ?? []).map((it) => {
     const body2 = String(it.body ?? "").replace(/\r/g, "").trim().slice(0, 1200);
     const labels = (it.labels ?? []).map((l) => typeof l === "string" ? l : l.name).filter(Boolean).join(", ");
-    const state = it.draft ? "draft" : it.state;
+    const state = it.pull_request?.merged_at ? "merged" : it.draft && it.state === "open" ? "draft" : it.state;
     return {
       source: kind,
       title: `#${it.number} ${it.title} [${state}]`,
@@ -44346,13 +44517,13 @@ function toItems(raw, kind) {
     };
   });
 }
-async function query(ref2, terms, kind, perSource) {
+async function query2(ref2, terms, kind, perSource) {
   const q = `repo:${ref2.owner}/${ref2.repo} type:${kind} ${terms.join(" ")}`.trim();
   if (have2("gh")) {
     const res = sh2("gh", ["api", "-X", "GET", "search/issues", "-f", `q=${q}`, "-f", `per_page=${perSource}`, "-f", "sort=updated", "-f", "order=desc"]);
     if (res.ok) {
       try {
-        return { items: toItems(JSON.parse(res.stdout).items, kind) };
+        return readPage(res.stdout, kind);
       } catch {
       }
     }
@@ -44360,11 +44531,11 @@ async function query(ref2, terms, kind, perSource) {
   const url = `https://api.github.com/search/issues?q=${encodeURIComponent(q)}&per_page=${perSource}&sort=updated&order=desc`;
   const r = await httpGet(url, { accept: "application/vnd.github+json", headers: ghAuthHeaders(), retries: 2 });
   if (!r.ok) {
-    const hint = r.rateLimited ? `GitHub search rate-limited (keyless ~10/min). Set GITHUB_TOKEN, run \`gh auth login\`, or retry in ~60s.` : `GitHub ${kind} search unavailable (status ${r.status}). Run \`gh auth login\` for higher-rate access.`;
-    return { items: [], error: hint, rateLimited: r.rateLimited };
+    const hint = r.rateLimited ? `GitHub search rate-limited (keyless ~10/min). Set GITHUB_TOKEN, run \`gh auth login\`, or retry in ~60s.` : `GitHub ${kind} search unavailable (${failedWith(r.status)}).${r.status === 0 ? "" : " Run `gh auth login` for higher-rate access."}`;
+    return { items: [], error: hint, stop: r.rateLimited || r.status === 0 };
   }
   try {
-    return { items: toItems(JSON.parse(r.body).items, kind) };
+    return readPage(r.body, kind);
   } catch {
     return { items: [], error: `GitHub ${kind} search returned an unparseable response.` };
   }
@@ -44380,32 +44551,32 @@ var github = {
     if (ranked.length === 0) return { items: [], notes: [`No keywords to search ${kind}s.`] };
     let lastError;
     for (const terms of uniqueAttempts([ranked.slice(0, 3), ranked.slice(0, 2)])) {
-      const { items, error, rateLimited } = await query(ref2, terms, kind, perSource * 2);
+      const { items, error, stop: stop2 } = await query2(ref2, terms, kind, perSource * 2);
       if (error) lastError = error;
-      if (items.length) return { items: rerank(items, ranked).slice(0, perSource), notes: [] };
-      if (rateLimited) return { items: [], notes: [error] };
+      if (items.length) return { items: withRankScores(rerank(items, ranked)).slice(0, perSource), notes: partialNotes(lastError) };
+      if (stop2) return { items: [], notes: [error] };
     }
     const seen = /* @__PURE__ */ new Map();
     for (const t of ranked.slice(0, 3)) {
-      const { items, error, rateLimited } = await query(ref2, [t], kind, perSource * 2);
+      const { items, error, stop: stop2 } = await query2(ref2, [t], kind, perSource * 2);
       if (error) lastError = error;
       for (const it of items) if (!seen.has(it.ref)) seen.set(it.ref, it);
-      if (rateLimited) break;
+      if (stop2) break;
     }
-    const merged = rerank([...seen.values()], ranked).slice(0, perSource);
-    if (merged.length) return { items: merged, notes: [] };
+    const merged = withRankScores(rerank([...seen.values()], ranked)).slice(0, perSource);
+    if (merged.length) return { items: merged, notes: partialNotes(lastError) };
     return { items: [], notes: lastError ? [lastError] : [`No ${kind}s matched the question.`] };
   }
 };
 
 // src/providers/gitlab.ts
-async function query2(ref2, terms, kind, perSource) {
+async function query3(ref2, terms, kind, perSource) {
   const proj = encodeURIComponent(`${ref2.owner}/${ref2.repo}`);
   const path = kind === "issue" ? "issues" : "merge_requests";
   const search = encodeURIComponent(terms.join(" "));
   const url = `https://${ref2.host}/api/v4/projects/${proj}/${path}?search=${search}&per_page=${perSource}&order_by=updated_at&sort=desc`;
   const r = await httpGet(url, { accept: "application/json", headers: gitlabAuthHeaders(), retries: 2 });
-  if (!r.ok) return { items: [], error: `GitLab ${kind} search unavailable (status ${r.status}).` };
+  if (!r.ok) return { items: [], error: `GitLab ${kind} search unavailable (${failedWith(r.status)}).` };
   try {
     const arr = JSON.parse(r.body);
     if (!Array.isArray(arr)) return { items: [], error: `GitLab ${kind} search returned no array.` };
@@ -44443,72 +44614,9 @@ var gitlab = {
     if (ranked.length === 0) return { items: [], notes: [`No keywords to search ${kind}s.`] };
     let lastError;
     for (const terms of uniqueAttempts([ranked.slice(0, 3), ranked.slice(0, 2)])) {
-      const { items, error } = await query2(ref2, terms, kind, perSource * 2);
-      if (error) lastError = error;
-      if (items.length) return { items: withRankScores(rerank(items, ranked)).slice(0, perSource), notes: [] };
-    }
-    const seen = /* @__PURE__ */ new Map();
-    for (const t of ranked.slice(0, 2)) {
-      const { items, error } = await query2(ref2, [t], kind, perSource * 2);
-      if (error) lastError = error;
-      for (const it of items) if (!seen.has(it.ref)) seen.set(it.ref, it);
-    }
-    const merged = withRankScores(rerank([...seen.values()], ranked)).slice(0, perSource);
-    if (merged.length) return { items: merged, notes: [] };
-    return { items: [], notes: lastError ? [lastError] : [`No ${kind}s matched the question.`] };
-  }
-};
-
-// src/providers/gitea.ts
-function toItems2(arr, kind) {
-  const marker = kind === "issue" ? "#" : "!";
-  return (arr ?? []).map((it) => {
-    const num4 = it.number;
-    const labels = (it.labels ?? []).map((l) => typeof l === "string" ? l : l.name).filter(Boolean).join(", ");
-    const body2 = String(it.body ?? "").replace(/\r/g, "").trim().slice(0, 1200);
-    return {
-      source: kind,
-      title: `${marker}${num4} ${it.title} [${it.state}]`,
-      ref: `${kind}#${num4}`,
-      location: it.html_url,
-      score: 0,
-      // Gitea exposes no relevance score; withRankScores sets it
-      snippet: `state: ${it.state}${labels ? ` \xB7 labels: ${labels}` : ""} \xB7 updated: ${it.updated_at ?? "?"}
-
-${body2 || "(no description)"}`,
-      url: it.html_url,
-      meta: { number: num4, state: it.state }
-    };
-  });
-}
-async function query3(ref2, terms, kind, perSource) {
-  const type = kind === "issue" ? "issues" : "pulls";
-  const q = encodeURIComponent(terms.join(" "));
-  const url = `https://${ref2.host}/api/v1/repos/${ref2.owner}/${ref2.repo}/issues?q=${q}&type=${type}&state=all&limit=${perSource}`;
-  const r = await httpGet(url, { accept: "application/json", retries: 2 });
-  if (!r.ok) return { items: [], error: `Gitea ${kind} search unavailable (status ${r.status}).` };
-  try {
-    const arr = JSON.parse(r.body);
-    if (!Array.isArray(arr)) return { items: [], error: `Gitea ${kind} search returned no array.` };
-    return { items: toItems2(arr, kind) };
-  } catch {
-    return { items: [], error: `Gitea ${kind} search returned an unparseable response.` };
-  }
-}
-var gitea = {
-  name: "gitea",
-  matches: (host) => /(^|\.)codeberg\.org$/i.test(host) || /gitea|forgejo/i.test(host),
-  async search(ref2, question, kind, perSource) {
-    if (!ref2.owner || !ref2.repo) {
-      return { items: [], notes: ["No owner/repo resolved; cannot query Gitea issues/PRs."] };
-    }
-    const ranked = rankedKeywords2(question);
-    if (ranked.length === 0) return { items: [], notes: [`No keywords to search ${kind}s.`] };
-    let lastError;
-    for (const terms of uniqueAttempts([ranked.slice(0, 3), ranked.slice(0, 2)])) {
       const { items, error } = await query3(ref2, terms, kind, perSource * 2);
       if (error) lastError = error;
-      if (items.length) return { items: withRankScores(rerank(items, ranked)).slice(0, perSource), notes: [] };
+      if (items.length) return { items: withRankScores(rerank(items, ranked)).slice(0, perSource), notes: partialNotes(lastError) };
     }
     const seen = /* @__PURE__ */ new Map();
     for (const t of ranked.slice(0, 2)) {
@@ -44517,7 +44625,7 @@ var gitea = {
       for (const it of items) if (!seen.has(it.ref)) seen.set(it.ref, it);
     }
     const merged = withRankScores(rerank([...seen.values()], ranked)).slice(0, perSource);
-    if (merged.length) return { items: merged, notes: [] };
+    if (merged.length) return { items: merged, notes: partialNotes(lastError) };
     return { items: [], notes: lastError ? [lastError] : [`No ${kind}s matched the question.`] };
   }
 };
@@ -44608,6 +44716,7 @@ ${answer}` : ""),
   }
   return items;
 }
+var FAILED = "GitHub Discussions search failed (gh api graphql): gh is not logged in, rate-limited or offline. Check `gh auth status`.";
 function searchDiscussions(owner, repo, terms, n) {
   const res = sh2("gh", ["api", "graphql", "-f", `query=${QUERY}`, "-f", `q=repo:${owner}/${repo} ${terms.join(" ")}`, "-F", `n=${n}`]);
   if (!res.ok) return void 0;
@@ -44642,22 +44751,24 @@ async function discussionsSource(ctx) {
     if (terms.length === 0) continue;
     const items = searchDiscussions(ref2.owner, ref2.repo, terms, per * 2);
     if (items === void 0) {
-      return { source: "discussion", items: [], notes: ["GitHub Discussions search failed (gh api graphql)."] };
+      return { source: "discussion", items: [], notes: [FAILED] };
     }
     if (items.length) {
       return { source: "discussion", items: withRankScores(rerank(items, ranked).slice(0, per)), notes: [] };
     }
   }
   const seen = /* @__PURE__ */ new Map();
+  let failed2 = false;
   for (const t of ranked.slice(0, 3)) {
-    const items = searchDiscussions(ref2.owner, ref2.repo, [t], per * 2) ?? [];
-    for (const it of items) if (!seen.has(it.ref)) seen.set(it.ref, it);
+    const items = searchDiscussions(ref2.owner, ref2.repo, [t], per * 2);
+    if (!items) failed2 = true;
+    for (const it of items ?? []) if (!seen.has(it.ref)) seen.set(it.ref, it);
   }
   const merged = withRankScores(rerank([...seen.values()], ranked).slice(0, per));
   return {
     source: "discussion",
     items: merged,
-    notes: merged.length ? [] : ["No discussions matched the question (or the repo has none)."]
+    notes: failed2 ? merged.length ? partialNotes(FAILED) : [FAILED] : merged.length ? [] : ["No discussions matched the question (or the repo has none)."]
   };
 }
 
@@ -44670,7 +44781,7 @@ async function stackoverflowSource(ctx) {
   const url = `https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&q=${q}&site=stackoverflow&filter=withbody&pagesize=${ctx.options.perSource}${pat}`;
   const r = await httpGet(url, { accept: "application/json", retries: 2 });
   if (!r.ok) {
-    return { source: "so", items: [], notes: [`StackOverflow search unavailable (status ${r.status}).`] };
+    return { source: "so", items: [], notes: [`StackOverflow search unavailable (${failedWith(r.status)}).`] };
   }
   try {
     const data = JSON.parse(r.body);
@@ -45062,7 +45173,7 @@ import { mkdirSync as mkdirSync16, writeFileSync as writeFileSync14 } from "fs";
 import { basename as basename8, join as join50 } from "path";
 
 // src/overview.ts
-import { existsSync as existsSync21, mkdirSync as mkdirSync15, readFileSync as readFileSync30 } from "fs";
+import { existsSync as existsSync23, mkdirSync as mkdirSync15, readFileSync as readFileSync31 } from "fs";
 import { basename as basename7, dirname as dirname12, join as join49 } from "path";
 
 // src/index/modules.ts
@@ -45228,9 +45339,9 @@ function renderOverview(index, ref2, repoDir) {
 }
 function ensureOverview(index, ref2, repoDir, opts = {}) {
   const path = opts.out ?? overviewPath(repoDir);
-  if (!opts.refresh && existsSync21(path)) {
+  if (!opts.refresh && existsSync23(path)) {
     try {
-      const existing = readFileSync30(path, "utf8");
+      const existing = readFileSync31(path, "utf8");
       const commit = CACHE_MARK.exec(existing)?.[1];
       if (commit && commit === (index.commit ?? "unknown")) {
         return { path, markdown: existing, cached: true };
@@ -45474,7 +45585,7 @@ async function runDoc(options, opts = {}) {
 
 // src/check.ts
 import { createHash as createHash7 } from "crypto";
-import { existsSync as existsSync24, readFileSync as readFileSync33 } from "fs";
+import { existsSync as existsSync25, readFileSync as readFileSync34 } from "fs";
 import { basename as basename9, dirname as dirname13, join as join52, resolve as resolvePath, sep as sep10 } from "path";
 
 // src/citations.ts
@@ -45621,7 +45732,7 @@ function claimCoverage(text, _evidence) {
 }
 
 // src/verify.ts
-import { existsSync as existsSync23, readFileSync as readFileSync31, writeFileSync as writeFileSync15 } from "fs";
+import { existsSync as existsSync24, readFileSync as readFileSync33, writeFileSync as writeFileSync15 } from "fs";
 import { join as join51 } from "path";
 var VERIFY_MAX = LIMITS.verifyPairs;
 var VALID_VERDICTS = ["supported", "partial", "refuted", "unsupported"];
@@ -45637,12 +45748,12 @@ function claimStrings(text) {
 }
 function buildWorklist(dir, opts = {}) {
   const evidencePath = join51(dir, "evidence.json");
-  if (!existsSync23(evidencePath)) throw new Error(`No evidence.json in ${dir} \u2014 run \`ultradoc ask\` first.`);
+  if (!existsSync24(evidencePath)) throw new Error(`No evidence.json in ${dir} \u2014 run \`ultradoc ask\` first.`);
   const evidence = readEvidence(evidencePath);
   const byId = new Map(evidence.map((e) => [e.id, e]));
   const answerPath = resolveAnswerPath(dir, opts.answerFile);
   if (!answerPath) throw new Error(`No ${opts.answerFile ?? "ANSWER.md or DOC.md"} in ${dir} \u2014 write the answer first.`);
-  const answer = readFileSync31(answerPath, "utf8");
+  const answer = readFileSync33(answerPath, "utf8");
   const pairs = [];
   const uncitedClaims = [];
   let claimNo = 0;
@@ -45719,10 +45830,10 @@ _Showing ${kept} of ${total} pair(s) \u2014 capped at the highest-score evidence
   return out2.join("\n");
 }
 function applyVerdicts(dir, verdictsPath) {
-  if (!existsSync23(verdictsPath)) {
+  if (!existsSync24(verdictsPath)) {
     throw new Error(`No verdicts file at ${verdictsPath} \u2014 adjudicate VERIFY.todo.json and save it as verdicts.json first.`);
   }
-  const raw = JSON.parse(readFileSync31(verdictsPath, "utf8"));
+  const raw = JSON.parse(readFileSync33(verdictsPath, "utf8"));
   const list = Array.isArray(raw) ? raw : Array.isArray(raw?.pairs) ? raw.pairs : Array.isArray(raw?.verdicts) ? raw.verdicts : [];
   if (list.length === 0) {
     throw new Error(`${verdictsPath}: no verdict rows found \u2014 expected a bare array, { pairs: [...] } or { verdicts: [...] } with at least one row.`);
@@ -45763,8 +45874,8 @@ function applyVerdicts(dir, verdictsPath) {
 function expectedClaims(dir) {
   try {
     const todoPath = join51(dir, "VERIFY.todo.json");
-    if (!existsSync23(todoPath)) return null;
-    const todo = JSON.parse(readFileSync31(todoPath, "utf8"));
+    if (!existsSync24(todoPath)) return null;
+    const todo = JSON.parse(readFileSync33(todoPath, "utf8"));
     if (!Array.isArray(todo?.pairs)) return null;
     return [...new Set(todo.pairs.map((p) => p.claimId))];
   } catch {
@@ -45775,9 +45886,9 @@ function answerSignatureFor(dir) {
   try {
     const answerPath = resolveAnswerPath(dir);
     const evidencePath = join51(dir, "evidence.json");
-    if (!answerPath || !existsSync23(evidencePath)) return null;
+    if (!answerPath || !existsSync24(evidencePath)) return null;
     const evidence = readEvidence(evidencePath);
-    return answerClaimSignature(readFileSync31(answerPath, "utf8"), evidence);
+    return answerClaimSignature(readFileSync33(answerPath, "utf8"), evidence);
   } catch {
     return null;
   }
@@ -45836,11 +45947,11 @@ var COVERAGE_MIN_DEFAULT = 0.7;
 function resolveAnswerPath(dir, answerFile) {
   if (answerFile) {
     const p = join52(dir, answerFile);
-    return existsSync24(p) ? p : null;
+    return existsSync25(p) ? p : null;
   }
   for (const name2 of ["ANSWER.md", "DOC.md"]) {
     const p = join52(dir, name2);
-    if (existsSync24(p)) return p;
+    if (existsSync25(p)) return p;
   }
   return null;
 }
@@ -45861,12 +45972,12 @@ function pinnedClone(dir) {
   const pin = { headMatches: false };
   try {
     const metaPath = join52(dir, "meta.json");
-    if (!existsSync24(metaPath)) return pin;
-    const meta = JSON.parse(readFileSync33(metaPath, "utf8"));
+    if (!existsSync25(metaPath)) return pin;
+    const meta = JSON.parse(readFileSync34(metaPath, "utf8"));
     pin.meta = meta;
     if (!meta.commit) return pin;
     pin.recordedRepoDir = meta.repoDir;
-    const repoDir = meta.repoDir && existsSync24(meta.repoDir) ? meta.repoDir : dossierRepoDir(dir);
+    const repoDir = meta.repoDir && existsSync25(meta.repoDir) ? meta.repoDir : dossierRepoDir(dir);
     if (!repoDir) return pin;
     pin.repoDir = repoDir;
     const head = headCommit2(repoDir);
@@ -45953,13 +46064,13 @@ function revalidateEvidence(pin, evidence, errors, warnings) {
       fail2("escapes-repo", "the cited path resolves outside the pinned clone");
       continue;
     }
-    if (!existsSync24(abs)) {
+    if (!existsSync25(abs)) {
       fail2("missing-file", `file not found in the pinned clone (${repoRoot2} @ ${pin.meta.commit})`);
       continue;
     }
     let lines;
     try {
-      lines = readFileSync33(abs, "utf8").split(/\r?\n/);
+      lines = readFileSync34(abs, "utf8").split(/\r?\n/);
     } catch (e) {
       fail2("missing-file", `file is unreadable (${e.message})`);
       continue;
@@ -46004,10 +46115,10 @@ function headingsOf(answer) {
 function missingDocSections(dir, answerPath, answer) {
   if (basename9(answerPath) !== "DOC.md") return void 0;
   const planPath = join52(dir, "DOC.plan.json");
-  if (!existsSync24(planPath)) return void 0;
+  if (!existsSync25(planPath)) return void 0;
   let plan;
   try {
-    plan = JSON.parse(readFileSync33(planPath, "utf8"));
+    plan = JSON.parse(readFileSync34(planPath, "utf8"));
   } catch {
     return void 0;
   }
@@ -46049,13 +46160,13 @@ function applySemantic(dir, result, answer, evidence, allowUnverified = false, a
       result.errors.push(`--semantic: ${what} \u2014 ${fix}, or pass --allow-unverified to skip the semantic gate explicitly.`);
     }
   };
-  if (!existsSync24(p)) {
+  if (!existsSync25(p)) {
     unverified("no VERIFY.json");
     return;
   }
   let sem;
   try {
-    sem = JSON.parse(readFileSync33(p, "utf8"));
+    sem = JSON.parse(readFileSync34(p, "utf8"));
   } catch (e) {
     unverified(`VERIFY.json is unreadable (${e.message})`);
     return;
@@ -46117,7 +46228,7 @@ function checkRun(dir, opts = {}) {
   const coverageMin = opts.strict ? 1 : opts.coverageMin ?? COVERAGE_MIN_DEFAULT;
   const answerPath = opts.answerText === void 0 ? resolveAnswerPath(dir, opts.answerFile) : join52(dir, opts.answerFile ?? "ANSWER.md");
   const evidencePath = join52(dir, "evidence.json");
-  if (!existsSync24(evidencePath)) {
+  if (!existsSync25(evidencePath)) {
     return {
       ok: false,
       citations: [],
@@ -46154,7 +46265,7 @@ function checkRun(dir, opts = {}) {
       warnings: []
     };
   }
-  const answer = opts.answerText ?? readFileSync33(answerPath, "utf8");
+  const answer = opts.answerText ?? readFileSync34(answerPath, "utf8");
   const ids = new Set(evidence.map((e) => e.id));
   const refs = new Set(evidence.map((e) => e.ref));
   const { tokens: citations, fencedOnly } = collectCitationTokens(answer);
@@ -46504,8 +46615,9 @@ function traceEvidence(ctx, name2, asked = {}) {
 }
 
 // src/cache.ts
-import { existsSync as existsSync25, readdirSync as readdirSync5, rmSync as rmSync8, statSync as statSync17 } from "fs";
+import { existsSync as existsSync26, readdirSync as readdirSync5, rmSync as rmSync8, statSync as statSync17 } from "fs";
 import { join as join54 } from "path";
+var STAGING_DIR = ".partial";
 function dirSize(dir) {
   let total = 0;
   let entries;
@@ -46542,7 +46654,7 @@ function cacheStatus() {
   } catch {
   }
   for (const slug of slugs) {
-    if (slug === "compose" || slug === PAGES_DIR || slug === MODELS_DIR) continue;
+    if (slug === "compose" || slug === PAGES_DIR || slug === MODELS_DIR || slug === STAGING_DIR) continue;
     const dir = join54(root, slug);
     repos.push({ slug, dir, bytes: dirSize(dir), commit: headCommit2(dir) });
   }
@@ -46566,9 +46678,9 @@ function cleanRepoCache(opts) {
       } catch {
       }
     }
-    for (const extra of [PAGES_DIR, MODELS_DIR]) {
+    for (const extra of [PAGES_DIR, MODELS_DIR, STAGING_DIR]) {
       const dir = join54(root, extra);
-      if (!existsSync25(dir)) continue;
+      if (!existsSync26(dir)) continue;
       try {
         rmSync8(dir, { recursive: true, force: true });
         removed.push(extra);
@@ -46580,7 +46692,7 @@ function cleanRepoCache(opts) {
   if (opts.repo) {
     const slug = resolveRepo(opts.repo).slug;
     const dir = join54(root, slug);
-    if (existsSync25(dir)) {
+    if (existsSync26(dir)) {
       rmSync8(dir, { recursive: true, force: true });
       removed.push(slug);
     }
@@ -46817,8 +46929,8 @@ function emitOrchestration(runDir2, engineAbs, opts = {}) {
 }
 
 // src/mcp/handlers.ts
-import { existsSync as existsSync26, readFileSync as readFileSync34, realpathSync as realpathSync9, statSync as statSync18 } from "fs";
-import { isAbsolute as isAbsolute12, resolve as resolve13, sep as sep11 } from "path";
+import { existsSync as existsSync27, readFileSync as readFileSync35, realpathSync as realpathSync9, statSync as statSync18 } from "fs";
+import { isAbsolute as isAbsolute12, resolve as resolve14, sep as sep11 } from "path";
 
 // src/repo-lock.ts
 var chains2 = /* @__PURE__ */ new Map();
@@ -47080,7 +47192,7 @@ async function handleRead(args2, defaults) {
   const rel2 = requiredStr(args2, "path", "a repo-relative path, or an absolute path inside the clone or ultradoc's cache.");
   const ctx = await context(askOptions(args2, defaults, { question: "" }));
   const root = realpathSync9(ctx.repoDir);
-  const target = isAbsolute12(rel2) ? rel2 : resolve13(root, rel2);
+  const target = isAbsolute12(rel2) ? rel2 : resolve14(root, rel2);
   let real;
   try {
     real = realpathSync9(target);
@@ -47111,7 +47223,7 @@ async function handleRead(args2, defaults) {
       `${rel2} is ${stat2.size} bytes, over the ${LIMITS.maxFileBytes}-byte whole-file cap \u2014 pass start_line/end_line and the window will be returned.`
     );
   }
-  const lines = readFileSync34(real, "utf8").split("\n");
+  const lines = readFileSync35(real, "utf8").split("\n");
   if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
   const total = lines.length;
   const start2 = Math.max(1, Math.trunc(num3(args2.start_line) ?? 1));
@@ -47141,7 +47253,7 @@ async function handleFetch(args2) {
 }
 function runDir(args2) {
   const dir = requiredStr(args2, "run_dir", "the dossier directory returned by ultradoc_ask.");
-  if (!existsSync26(dir)) throw new ToolError(`No dossier at ${dir} \u2014 run ultradoc_ask first, and pass the run_dir it returned.`);
+  if (!existsSync27(dir)) throw new ToolError(`No dossier at ${dir} \u2014 run ultradoc_ask first, and pass the run_dir it returned.`);
   return dir;
 }
 function handleCheck(args2) {
@@ -47844,7 +47956,7 @@ function buildAskOptions(p, opts = {}) {
     ref: p.values.ref,
     docsUrl: p.values["docs-url"],
     pkg: p.values.package,
-    out: p.values.out ? resolve14(p.values.out) : void 0,
+    out: p.values.out ? resolve15(p.values.out) : void 0,
     semantic: p.bools.has("semantic"),
     semanticTier,
     webEngine,
@@ -48160,7 +48272,7 @@ async function run2(argv = process.argv.slice(2)) {
         coverageMin = Number(p.values["coverage-min"]);
         if (!Number.isFinite(coverageMin) || coverageMin < 0 || coverageMin > 1) fail("invalid --coverage-min (expected a number in [0,1])");
       }
-      const res = checkRun(resolve14(dir), {
+      const res = checkRun(resolve15(dir), {
         semantic: p.bools.has("semantic"),
         answerFile: p.values.answer,
         strict: p.bools.has("strict"),
@@ -48168,16 +48280,16 @@ async function run2(argv = process.argv.slice(2)) {
         allowUnverified: p.bools.has("allow-unverified")
       });
       if (p.bools.has("json")) process.stdout.write(JSON.stringify(res, null, 2) + "\n");
-      else process.stdout.write(formatCheckReport(res, resolve14(dir)) + "\n");
+      else process.stdout.write(formatCheckReport(res, resolve15(dir)) + "\n");
       if (!res.ok) process.exit(1);
       return;
     }
     case "verify": {
       const dir = p.values.run ?? p.values.out;
       if (!dir) fail("missing --run <dossier-dir>");
-      const rdir = resolve14(dir);
+      const rdir = resolve15(dir);
       if (p.values.apply) {
-        const result = applyVerdicts(rdir, resolve14(rdir, p.values.apply));
+        const result = applyVerdicts(rdir, resolve15(rdir, p.values.apply));
         if (p.bools.has("json")) process.stdout.write(JSON.stringify(result, null, 2) + "\n");
         else process.stdout.write(formatVerifyReport(result) + "\n");
         if (!result.ok) process.exit(1);
@@ -48205,15 +48317,15 @@ async function run2(argv = process.argv.slice(2)) {
       }
       const engineAbs = realpathSync10(fileURLToPath4(import.meta.url));
       if (p.bools.has("list")) {
-        if (!existsSync27(dir)) {
+        if (!existsSync28(dir)) {
           process.stderr.write(`ultradoc orchestrate: run dir not found: ${dir}.
 `);
           process.exit(2);
         }
-        process.stdout.write(JSON.stringify({ phases: listPhasesFor(resolve14(dir), engineAbs) }, null, 2) + "\n");
+        process.stdout.write(JSON.stringify({ phases: listPhasesFor(resolve15(dir), engineAbs) }, null, 2) + "\n");
         return;
       }
-      const res = emitOrchestration(resolve14(dir), engineAbs, {
+      const res = emitOrchestration(resolve15(dir), engineAbs, {
         phase: p.values.phase,
         eco: p.bools.has("eco")
       });
@@ -48229,7 +48341,7 @@ async function run2(argv = process.argv.slice(2)) {
 `);
       const workflows = res.written.filter((w) => w.endsWith(".workflow.mjs"));
       if (workflows.length) {
-        const orchDir = join56(resolve14(dir), "orchestration");
+        const orchDir = join56(resolve15(dir), "orchestration");
         process.stdout.write("\n");
         process.stdout.write(
           `Next: dispatch one subagent per batch with your host's subagent tool, each following its contract in ${join56(orchDir, "agents")}/<role>.md (single agent / no subagents: re-run with --eco and follow ${join56(orchDir, "RUNBOOK.md")} sequentially).
@@ -48242,7 +48354,7 @@ async function run2(argv = process.argv.slice(2)) {
           "Either way, fold the returned fragments yourself (verdicts.json / ANSWER.md / DOC.md) and run the phase's gate (see RUNBOOK.md) \u2014 you stay the sole writer.\n"
         );
       } else {
-        process.stdout.write(`Follow ${join56(resolve14(dir), "orchestration", "RUNBOOK.md")} sequentially (the eco path).
+        process.stdout.write(`Follow ${join56(resolve15(dir), "orchestration", "RUNBOOK.md")} sequentially (the eco path).
 `);
         if (p.values.phase === void 0 && !p.bools.has("eco")) {
           process.stderr.write(`ultradoc orchestrate: no ready phase \u2014 phases are ${PHASES.join(", ")} (see --list).
@@ -48344,7 +48456,7 @@ async function run2(argv = process.argv.slice(2)) {
           void running.close().then(() => process.exit(0));
         });
       }
-      await new Promise((resolve15) => running.server.once("close", resolve15));
+      await new Promise((resolve16) => running.server.once("close", resolve16));
       return;
     }
   }

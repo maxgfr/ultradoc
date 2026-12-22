@@ -62,6 +62,14 @@ describe("cacheStatus / cleanRepoCache", () => {
     expect(cacheStatus().repos.map((r) => r.slug)).toEqual(["github.com-a-b"]);
   });
 
+  it("does not count an unfinished clone as a repo, and still cleans it", () => {
+    fakeRepo("github.com-a-b");
+    fakeRepo(".partial");
+    expect(cacheStatus().repos.map((r) => r.slug)).toEqual(["github.com-a-b"]);
+    cleanRepoCache({ all: true });
+    expect(existsSync(join(root, ".partial"))).toBe(false);
+  });
+
   it("clean --all removes every repo", () => {
     fakeRepo("github.com-a-b");
     fakeRepo("github.com-c-d");
