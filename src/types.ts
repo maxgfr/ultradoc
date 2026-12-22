@@ -287,6 +287,10 @@ export interface ClaimEvidencePair {
   // Set on issue/PR-grounded pairs: a tracker thread describes behavior at a
   // point in time, so the skeptic must also cross-check the CURRENT code.
   crossCheck?: boolean;
+  // Fingerprint of the claim's words and of the evidence shown with them. A
+  // verdict is given for those, not for "C1" and "E1", which another answer or
+  // another `ask` reuses for something else.
+  sig?: string;
 }
 
 // A ClaimEvidencePair with the agent's judgement filled in.
@@ -296,8 +300,8 @@ export interface Verdict extends ClaimEvidencePair {
 }
 
 // Outcome of folding the adjudicated verdicts back in. `ok` is false when any
-// claim is refuted/unsupported. `unadjudicated` lists pairs still missing a
-// verdict (warn, not fail). `verdicts` carries the full list for `render`.
+// claim is refuted/unsupported, or still has a pair nobody judged
+// (`unadjudicated`). `verdicts` carries the full list for `render`.
 export interface VerifyResult {
   ok: boolean;
   pairs: number;
@@ -309,6 +313,11 @@ export interface VerifyResult {
   failures: { claimId: string; evidenceId: string; verdict: VerdictKind; note: string }[];
   unadjudicated: string[];
   verdicts?: Verdict[];
+  // Pairs the answer holds beyond the ones judged here, because the worklist was
+  // capped. They were judged by nobody.
+  beyondCap?: number;
+  // Set when there was no answer and evidence to compare the verdicts with.
+  unbound?: boolean;
   // Fingerprint of the answer (cited claim text + citations) this ledger
   // adjudicated. `check --semantic` recomputes it from the current answer and
   // fails closed on a mismatch, so a stale VERIFY.json cannot validate an answer

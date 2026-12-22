@@ -102,7 +102,8 @@ AskOptions
       restricted to scopeDir when --package was given
   → assignIds: flatten → E1,E2,… in canonical source order
   → writeDossier: EVIDENCE.md + evidence.json + meta.json
-      (default location: <repoDir>/.ultradoc/runs/<id>, unless --out)
+      (default location: <repoDir>/.ultradoc/runs/<id>, unless --out; the
+      directory is created exclusively, so concurrent runs never share one)
 [model] reads EVIDENCE.md → writes ANSWER.md citing ids
   → checkRun: every citation resolves? else non-zero exit
   → (optional) runVerify → agent verdicts → check --semantic: every citation supports?
@@ -285,7 +286,15 @@ A second, **semantic** layer (`verify.ts`) closes the gap where a citation
 a claim↔evidence worklist (`VERIFY.todo.json`); an agent — or skeptic subagents
 in parallel — adjudicates each pair `supported · partial · refuted · unsupported`;
 then `verify --apply <verdicts.json>` + `check --semantic` **fail** on any refuted
-or wholly-unsupported claim, on top of the resolution gate (never relaxing it).
+or wholly-unsupported claim and on any pair nobody judged, on top of the
+resolution gate (never relaxing it).
+
+**A verdict is bound to what it was given on.** Each worklist pair has a `sig`: a
+hash of the claim's words, the evidence id, its ref and the excerpt shown to the
+judge. `--apply` compares it with the answer and the dossier as they are now and
+refuses a row that is about something else; `check --semantic` compares it again,
+because an answer can stay the same while a new `ask` puts another excerpt behind
+`[E1]`. Claim ids alone are ordinals: they survive any rewrite.
 Together they prevent memory-based answers from passing as grounded ones.
 
 ## Extending

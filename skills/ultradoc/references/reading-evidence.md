@@ -83,11 +83,13 @@ a real defect:
 | `evidence re-validation skipped: the clone moved / no longer exists` | the strongest structural gate did **not** run — re-run `ask` |
 | `N claim(s) name code that their cited evidence does not contain` | cite the excerpt that shows the name, or drop it. Keep it only to say it is absent |
 | `N paragraph(s) go on after their last citation` | a paragraph is graded as one claim: cite those sentences too, or cut them |
-| `N of M cited claim/evidence pair(s) were never judged` (`--semantic`) | the gate judged a sample — raise `--max-verify`, or split the answer |
+| `N of M cited claim/evidence pair(s) were never judged` (`--semantic`) | the gate judged a sample — raise `--max-verify`, or split the answer (an **error** under `--strict`) |
+| `ANSWER.md is older than the evidence beside it` | another `ask` wrote into this folder — the `[E#]` ids may name other excerpts: read the answer again against `EVIDENCE.md` |
+| `the evidence changed since verify --apply` (`--semantic`, an **error**) | re-run `verify` and judge the new pairs |
 | `No evidence ids were cited (only typed aliases)` | prefer `[E#]` |
 
 `verify` adds two things beyond the pairs: **`uncitedClaims`** (claims no
 adjudication can ever reach — cite or delete them) and the **40-pair cap**
 (`--max-verify`). Pairs past the cap are left out of the worklist, which
-`verify` states and `check --semantic` reports as a *warning*, not a failure — a long answer can pass
-the semantic gate with claims nobody judged. Split the answer or raise the cap.
+`verify` states and `check --semantic` reports as a *warning* — a failure only with
+`--strict`. Split the answer or raise the cap.

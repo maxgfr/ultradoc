@@ -167,12 +167,12 @@ Two retrieval tiers:
 | `overview` | Generate a cached markdown digest of the repo (packages, layout, core modules, public API, docs map) |
 | `doc` | Generate a grounded **reference doc**: a section outline + a dossier per section + a `DOC.todo` worklist you fill into a cited `DOC.md` |
 | `check --run <dir>` | Validate `ANSWER.md`/`DOC.md` citations **and** claim coverage against the dossier (`--strict` requires every claim cited; `--semantic` folds in `verify`'s verdicts) |
-| `verify --run <dir>` | Emit a claim↔evidence worklist for adversarial support-checking, then gate on refuted/unsupported claims |
+| `verify --run <dir>` | Emit a claim↔evidence worklist for adversarial support-checking, then gate on claims that are refuted, unsupported or not judged. A verdict counts only for the claim text and excerpt it was given on |
 | `index` | Build/print the structural index for a repo |
 | `semantic pull` | Fetch the local static embedding model (no container needed) |
 | `semantic up\|down\|status` | Manage the optional local Docker stack (Qdrant + Ollama + SearXNG) |
 | `firecrawl up\|down\|status` | Manage the optional self-hosted Firecrawl stack (page extraction, keyless) |
-| `cache status\|clean` | Inspect or clear the persistent clone/index cache |
+| `cache status\|clean` | Inspect or clear the persistent clone/index cache. A folder ultradoc did not clone is left in place, and named |
 | `mcp` | Serve the MCP tools listed below (`trace` is CLI-only) |
 
 `node scripts/ultradoc.mjs --help` for every flag. Useful ones: `--sources

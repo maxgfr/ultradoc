@@ -22,7 +22,9 @@ clones, plus two entries that are **not** repos — `pages/` (fetched web pages,
 keyed by URL and extractor) and `models/` (the static embedding model).
 `cache clean --repo <url|path>` drops one repo and touches neither; `--all` drops
 every repo **and** both, so the ~20 MB model is re-downloaded by the next
-`semantic pull`.
+`semantic pull`. A dropped repo takes its runs and answers (`.ultradoc/`) with it.
+Folders ultradoc did not clone are left in place and named; `.kept/` holds what was
+found where a clone had to go.
 
 The corollary for context: drills **print only what they found** (and write
 nothing without `--run`). When one area is
@@ -38,7 +40,7 @@ new items without paying for the ones you already read.
 | `--package <name\|dir>` | — | a monorepo: the single biggest precision win |
 | `--strict` (`check`) | off | **always for `ask` answers.** Requires every claim cited |
 | `--coverage-min <0..1>` | 0.7 | doc prose where a strict 100% is unreasonable; never as a way to pass a thin answer |
-| `--max-verify <n>` | 40 | the answer has more claim↔evidence pairs than the cap — otherwise the excess is never judged (a warning, not a failure) |
+| `--max-verify <n>` | 40 | the answer has more claim↔evidence pairs than the cap — otherwise the excess is never judged (a warning; a failure with `--strict`) |
 | `--answer <file>` (`check`/`verify`) | `ANSWER.md`, else `DOC.md` | validating a draft or a second answer in the same run folder |
 | `--ref <branch\|tag>` | default branch | any version-sensitive question |
 | `--refresh` | off | the cached clone is stale, or the index predates a change you know landed |

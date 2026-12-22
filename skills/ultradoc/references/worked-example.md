@@ -99,7 +99,7 @@ $ node scripts/ultradoc.mjs verify --run <run>
 `VERIFY.md` pairs each claim with the snippet it cites:
 
 ```
-## C2 · E1 (code · src/retry.ts)
+## C2 · E1 (code · src/retry.ts) · sig 9f2c4be01a77d3e8
 **Claim:** The defaults are `maxRetries: 5`, `baseDelayMs: 200`, …
 **Cited evidence:** (the whole excerpt, fenced)
 **Verdict:** _____ · **Note:** _____
@@ -110,7 +110,7 @@ Collect every verdict into **one** `verdicts.json`:
 
 ```json
 { "pairs": [
-  { "claimId": "C2", "evidenceId": "E1", "verdict": "supported",
+  { "claimId": "C2", "evidenceId": "E1", "sig": "9f2c4be01a77d3e8", "verdict": "supported",
     "note": "DEFAULT_RETRY literally lists all four values" }
 ] }
 ```
@@ -119,6 +119,8 @@ Collect every verdict into **one** `verdicts.json`:
 $ node scripts/ultradoc.mjs verify --apply verdicts.json --run <run>
 $ node scripts/ultradoc.mjs check --semantic --run <run>
 ```
+
+`sig` ties the verdict to that claim and excerpt: edit either and it is refused.
 
 A `partial` verdict is not a failure to hide — it is an instruction to weaken the
 claim to what the snippet actually says, then re-verify.

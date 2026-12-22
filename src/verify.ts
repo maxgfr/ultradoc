@@ -1,10 +1,12 @@
 import { fenceFor, readEvidence } from "./dossier.js";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ClaimEvidencePair, EvidenceItem, Verdict, VerdictKind, VerifyResult } from "./types.js";
 import { answerClaimSignature, claimUnitsOf, citedEvidenceIds, resolveAnswerPath } from "./check.js";
-import { stripInlineCode, isDeclaredUnknown } from "./citations.js";
+import { isClaim, isDeclaredUnknown } from "./citations.js";
 import { LIMITS } from "./config.js";
+import { writeFileAtomic } from "./util.js";
 
 // Bounds the verification loop (claim↔evidence pairs adjudicated per run).
 export const VERIFY_MAX = LIMITS.verifyPairs;
@@ -23,9 +25,14 @@ export interface BuiltWorklist {
   kept: number; // pairs in this (possibly capped) worklist
 }
 
-// Minimum length for an uncited claim to be worth flagging (mirrors the check
-// coverage exemption for short transitions).
-const MIN_UNCITED_LEN = 25;
+/** What a verdict on this pair is about: the claim's words, and the evidence as the judge saw it. */
+export function pairSig(p: Pick<ClaimEvidencePair, "claim" | "evidenceId" | "ref" | "digest">): string {
+  const about = [p.claim.replace(/\s+/g, " ").trim(), p.evidenceId, p.ref, p.digest];
+  return createHash("sha256").update(JSON.stringify(about)).digest("hex").slice(0, 16);
+}
+
+/** The id of a pair within one answer. */
+export const pairKey = (p: { claimId: string; evidenceId: string }): string => `${p.claimId}/${p.evidenceId}`;
 
 // Flatten ANSWER.md's claim units into individual claim strings: a text unit is
 // one claim; each list item is its own claim.
@@ -54,14 +61,17 @@ function claimStrings(text: string): string[] {
 // must NOT trust the persisted claims[]). Same claim granularity, claimId
 // numbering, and cap as before, so the re-derived pairs line up with what
 // `verify` emitted for the same answer + evidence.
-export function buildWorklist(dir: string, opts: { maxVerify?: number; answerFile?: string } = {}): BuiltWorklist {
+export function buildWorklist(dir: string, opts: { maxVerify?: number; answerFile?: string; answerText?: string } = {}): BuiltWorklist {
   const evidencePath = join(dir, "evidence.json");
   if (!existsSync(evidencePath)) throw new Error(`No evidence.json in ${dir} — run \`ultradoc ask\` first.`);
   const evidence = readEvidence(evidencePath);
   const byId = new Map(evidence.map((e) => [e.id, e] as const));
-  const answerPath = resolveAnswerPath(dir, opts.answerFile);
-  if (!answerPath) throw new Error(`No ${opts.answerFile ?? "ANSWER.md or DOC.md"} in ${dir} — write the answer first.`);
-  const answer = readFileSync(answerPath, "utf8");
+  let answer = opts.answerText;
+  if (answer === undefined) {
+    const answerPath = resolveAnswerPath(dir, opts.answerFile);
+    if (!answerPath) throw new Error(`No ${opts.answerFile ?? "ANSWER.md or DOC.md"} in ${dir} — write the answer first.`);
+    answer = readFileSync(answerPath, "utf8");
+  }
 
   const pairs: (ClaimEvidencePair & { score: number })[] = [];
   const uncitedClaims: { claimId: string; claim: string }[] = [];
@@ -73,14 +83,13 @@ export function buildWorklist(dir: string, opts: { maxVerify?: number; answerFil
     if (!ids.length) {
       // An uncited claim can never be adjudicated (no evidence to weigh), so it
       // is not a verify pair — but surface it so it isn't silently accepted.
-      // Length gates on the code-stripped form (mirrors claimCoverage).
-      if (stripInlineCode(claim).trim().length >= MIN_UNCITED_LEN) uncitedClaims.push({ claimId, claim: claim.trim().slice(0, 400) });
+      if (isClaim(claim)) uncitedClaims.push({ claimId, claim: claim.trim().slice(0, 400) });
       continue;
     }
     for (const id of ids) {
       const e = byId.get(id);
       if (!e) continue;
-      pairs.push({
+      const pair = {
         claimId,
         claim: claim.trim(),
         evidenceId: id,
@@ -92,7 +101,8 @@ export function buildWorklist(dir: string, opts: { maxVerify?: number; answerFil
         digest: e.snippet || e.title || e.ref,
         ...(e.source === "issue" || e.source === "pr" ? { crossCheck: true } : {}),
         score: e.score,
-      });
+      };
+      pairs.push({ ...pair, sig: pairSig(pair) });
     }
   }
 
@@ -116,11 +126,13 @@ export function runVerify(dir: string, opts: { maxVerify?: number; answerFile?: 
   const { worklist, total, kept } = buildWorklist(dir, opts);
   const todo = {
     run: dir,
+    // The fold must compare the verdicts with the answer they were given for.
+    ...(opts.answerFile ? { answerFile: opts.answerFile } : {}),
     pairs: worklist.pairs.map((p) => ({ ...p, verdict: null as VerdictKind | null, note: "" })),
     uncitedClaims: worklist.uncitedClaims,
   };
-  writeFileSync(join(dir, "VERIFY.todo.json"), JSON.stringify(todo, null, 2));
-  writeFileSync(join(dir, "VERIFY.md"), renderWorklistMd(worklist, total, kept));
+  writeFileAtomic(join(dir, "VERIFY.todo.json"), JSON.stringify(todo, null, 2));
+  writeFileAtomic(join(dir, "VERIFY.md"), renderWorklistMd(worklist, total, kept));
   return worklist;
 }
 
@@ -132,7 +144,7 @@ function renderWorklistMd(wl: VerifyWorklist, total: number, kept: number): stri
     `For each pair, open the cited evidence and judge whether it **supports** the claim. ` +
       `In \`VERIFY.todo.json\`, set each \`verdict\` to one of supported · partial · refuted · unsupported, ` +
       `add a short \`note\`, save it (e.g. as \`verdicts.json\`), then run ` +
-      `\`ultradoc verify --apply verdicts.json --run <dir>\`.`,
+      `\`ultradoc verify --apply verdicts.json --run <dir>\`. Keep each row's \`sig\`: it says which claim and evidence the verdict is about.`,
   );
   if (wl.pairs.some((p) => p.crossCheck)) {
     out.push("");
@@ -145,7 +157,7 @@ function renderWorklistMd(wl: VerifyWorklist, total: number, kept: number): stri
   if (kept < total) out.push(`\n_Showing ${kept} of ${total} pair(s) — capped at the highest-score evidence._`);
   out.push("");
   for (const p of wl.pairs) {
-    out.push(`## ${p.claimId} · ${p.evidenceId} (${p.source} · ${p.ref})${p.crossCheck ? " · ⚠ cross-check" : ""}`);
+    out.push(`## ${p.claimId} · ${p.evidenceId} (${p.source} · ${p.ref})${p.crossCheck ? " · ⚠ cross-check" : ""} · sig ${p.sig}`);
     out.push(`**Claim:** ${p.claim}`);
     // Fenced as in EVIDENCE.md: this is outsider text, and a line of it could
     // otherwise pass for a line of the worklist.
@@ -170,7 +182,10 @@ function renderWorklistMd(wl: VerifyWorklist, total: number, kept: number): stri
 // fragments return — or a bare `Verdict[]` array), validate it FAIL-CLOSED,
 // reduce it to a VerifyResult, and persist VERIFY.json (the gate result + the
 // full list, which `check --semantic` and `render` read).
-export function applyVerdicts(dir: string, verdictsPath: string): VerifyResult {
+//
+// Every row must be about a pair of the answer as it stands: a verdict given for
+// other words or other evidence is refused, whatever ids it carries.
+export function applyVerdicts(dir: string, verdictsPath: string, opts: { answerFile?: string } = {}): VerifyResult {
   if (!existsSync(verdictsPath)) {
     throw new Error(`No verdicts file at ${verdictsPath} — adjudicate VERIFY.todo.json and save it as verdicts.json first.`);
   }
@@ -202,6 +217,7 @@ export function applyVerdicts(dir: string, verdictsPath: string): VerifyResult {
       ref: typeof v.ref === "string" ? v.ref : "",
       source: v.source,
       digest: typeof v.digest === "string" ? v.digest : "",
+      ...(typeof v.sig === "string" ? { sig: v.sig } : {}),
       verdict,
       note: typeof v.note === "string" ? v.note : "",
     });
@@ -209,39 +225,97 @@ export function applyVerdicts(dir: string, verdictsPath: string): VerifyResult {
   if (problems.length) {
     throw new Error(`${verdictsPath}: ${problems.length} malformed row(s) — fix them and re-apply (fail-closed):\n  - ${problems.join("\n  - ")}`);
   }
-  const result = reduceVerdicts(verdicts);
+  const answerFile = opts.answerFile ?? worklistAnswer(dir);
+  const bound = bindVerdicts(dir, verdicts, answerFile);
+  const result = reduceVerdicts(bound?.verdicts ?? verdicts);
+  if (!bound) {
+    result.ok = false;
+    result.unbound = true;
+  } else if (bound.beyondCap) result.beyondCap = bound.beyondCap;
   // Bind the ledger to the answer it adjudicated so `check --semantic` can fail
   // closed if the answer changes afterwards. Best-effort: if the answer or
   // evidence isn't present (e.g. an isolated apply), omit the signature.
-  const answerSig = answerSignatureFor(dir);
-  // Record which cited claims the worklist expected adjudicated, so `check
-  // --semantic` fails closed if any claim's verdict rows were deleted or an
-  // incomplete fold dropped them. Fall back to the folded claim ids when no
-  // worklist is present (an isolated apply can't detect a deletion).
-  const claims = expectedClaims(dir) ?? [...new Set(verdicts.map((v) => v.claimId))];
-  writeFileSync(join(dir, "VERIFY.json"), JSON.stringify({ ...result, verdicts, ...(answerSig ? { answerSig } : {}), claims }, null, 2));
+  const answerSig = answerSignatureFor(dir, answerFile);
+  // The cited claims this ledger speaks for: a diagnostic, `check --semantic`
+  // derives its own list.
+  const claims = [...new Set((bound?.verdicts ?? verdicts).map((v) => v.claimId))];
+  writeFileAtomic(
+    join(dir, "VERIFY.json"),
+    JSON.stringify({ ...result, verdicts: bound?.verdicts ?? verdicts, ...(answerSig ? { answerSig } : {}), claims }, null, 2),
+  );
   return result;
 }
 
-// The unique cited-claim ids in the run's verify worklist (VERIFY.todo.json),
-// or null when there is no worklist to compare against.
-function expectedClaims(dir: string): string[] | null {
+/** The answer file the worklist was built from, when it was not the default one. */
+function worklistAnswer(dir: string): string | undefined {
   try {
-    const todoPath = join(dir, "VERIFY.todo.json");
-    if (!existsSync(todoPath)) return null;
-    const todo = JSON.parse(readFileSync(todoPath, "utf8"));
-    if (!Array.isArray(todo?.pairs)) return null;
-    return [...new Set(todo.pairs.map((p: { claimId: string }) => p.claimId))] as string[];
+    const name = JSON.parse(readFileSync(join(dir, "VERIFY.todo.json"), "utf8"))?.answerFile;
+    return typeof name === "string" ? name : undefined;
   } catch {
-    return null;
+    return undefined;
+  }
+}
+
+/**
+ * The rows, matched with the pairs of the current answer, plus one unjudged row
+ * for every pair of the worklist they leave out. Undefined when there is no
+ * answer to match them with; throws when a row is about something else.
+ */
+function bindVerdicts(dir: string, rows: Verdict[], answerFile?: string): { verdicts: Verdict[]; beyondCap: number } | undefined {
+  let current: ClaimEvidencePair[];
+  try {
+    current = buildWorklist(dir, { answerFile, maxVerify: Number.MAX_SAFE_INTEGER }).worklist.pairs;
+  } catch {
+    return undefined;
+  }
+  const byKey = new Map(current.map((p) => [pairKey(p), p] as const));
+  const stale: string[] = [];
+  const unsigned: string[] = [];
+  const verdicts: Verdict[] = [];
+  for (const row of rows) {
+    const pair = byKey.get(pairKey(row));
+    // A row edited in the worklist carries the text it was judged on, and a
+    // subagent's fragment the signature alone. Everything it does carry counts.
+    const seen = [row.sig, row.claim && row.digest ? pairSig(row) : undefined].filter((s) => s !== undefined);
+    if (!seen.length) unsigned.push(pairKey(row));
+    else if (!pair || seen.some((s) => s !== pair.sig)) stale.push(pairKey(row));
+    else verdicts.push({ ...pair, verdict: row.verdict, note: row.note });
+  }
+  const again = "re-run `verify`, judge the new worklist and apply that";
+  if (stale.length) {
+    throw new Error(
+      `${stale.length} verdict(s) were given for another claim text or other evidence (${stale.join(", ")}): the answer or the dossier changed since — ${again}.`,
+    );
+  }
+  if (unsigned.length) {
+    throw new Error(
+      `${unsigned.length} verdict(s) do not say what they were given for (${unsigned.join(", ")}): copy each pair's \`sig\` from VERIFY.todo.json into its row.`,
+    );
+  }
+  const judged = new Set(verdicts.map(pairKey));
+  const asked = new Set([...buildWorklist(dir, { answerFile }).worklist.pairs.map(pairKey), ...worklistPairs(dir)]);
+  for (const pair of current) {
+    if (asked.has(pairKey(pair)) && !judged.has(pairKey(pair))) verdicts.push({ ...pair, verdict: undefined as unknown as VerdictKind, note: "" });
+  }
+  return { verdicts, beyondCap: current.length - new Set(verdicts.map(pairKey)).size };
+}
+
+// The pairs the run's worklist (VERIFY.todo.json) asked about: more than the
+// default ones when it was built with a higher cap.
+function worklistPairs(dir: string): string[] {
+  try {
+    const todo = JSON.parse(readFileSync(join(dir, "VERIFY.todo.json"), "utf8"));
+    return Array.isArray(todo?.pairs) ? todo.pairs.map(pairKey) : [];
+  } catch {
+    return [];
   }
 }
 
 // Compute the current answer's cited-claim fingerprint for the run dir, or null
 // when the answer/evidence can't be read.
-function answerSignatureFor(dir: string): string | null {
+function answerSignatureFor(dir: string, answerFile?: string): string | null {
   try {
-    const answerPath = resolveAnswerPath(dir);
+    const answerPath = resolveAnswerPath(dir, answerFile);
     const evidencePath = join(dir, "evidence.json");
     if (!answerPath || !existsSync(evidencePath)) return null;
     const evidence = readEvidence(evidencePath);
@@ -253,8 +327,8 @@ function answerSignatureFor(dir: string): string | null {
 
 // Fold per-pair verdicts into a pass/fail. A claim FAILS if a cited evidence
 // item REFUTES it, or if every one of its fully-adjudicated cited items is
-// `unsupported` (nothing actually backs the claim). Pairs still missing a
-// verdict are reported as unadjudicated (a warning, not a failure).
+// `unsupported` (nothing actually backs the claim). A pair still missing a
+// verdict is reported as unadjudicated, and keeps the result from passing.
 export function reduceVerdicts(verdicts: Verdict[]): VerifyResult {
   const counts: Record<VerdictKind, number> = { supported: 0, partial: 0, refuted: 0, unsupported: 0 };
   for (const v of verdicts) if (v.verdict && counts[v.verdict] !== undefined) counts[v.verdict]++;
@@ -282,7 +356,7 @@ export function reduceVerdicts(verdicts: Verdict[]): VerifyResult {
   }
 
   return {
-    ok: failures.length === 0,
+    ok: failures.length === 0 && unadjudicated.length === 0,
     pairs: verdicts.length,
     adjudicated: verdicts.filter((v) => !!v.verdict).length,
     supported: counts.supported,
@@ -304,6 +378,11 @@ export function formatVerifyReport(r: VerifyResult): string {
   if (r.unadjudicated.length) {
     lines.push(`  ⚠ ${r.unadjudicated.length} claim(s) not fully adjudicated: ${r.unadjudicated.join(", ")}`);
   }
-  lines.push(r.ok ? `  ✓ every claim is backed by a cited evidence item` : `  ✗ some claims are refuted or unsupported`);
+  if (r.beyondCap)
+    lines.push(`  ⚠ ${r.beyondCap} pair(s) past the worklist's cap were judged by nobody: re-run \`verify --max-verify ${r.pairs + r.beyondCap}\``);
+  if (r.unbound) lines.push(`  ✗ no answer and evidence in this run to compare the verdicts with`);
+  else if (r.failures.length) lines.push(`  ✗ some claims are refuted or unsupported`);
+  else if (!r.ok) lines.push(`  ✗ not verified: some claims have not been judged`);
+  else lines.push(r.beyondCap ? `  ✓ every claim judged is backed by a cited evidence item` : `  ✓ every claim is backed by a cited evidence item`);
   return lines.join("\n");
 }

@@ -100,7 +100,7 @@ this is the same completeness bar as `answer-rubric.md` §1, made operational.
 ## Verification fan-out
 
 `verify --run <dir>` writes `VERIFY.todo.json`: independent
-`(claimId, evidenceId, ref, source, digest)` pairs (capped at 40, highest-score first).
+`(claimId, evidenceId, sig, ref, source, digest)` pairs (capped at 40, highest-score first).
 **That file is the worklist** — one judgement per pair, and the judgements are
 independent, so they fan out.
 
@@ -123,7 +123,9 @@ qualifier citing the fixing release. Never present stale issue-tracker behavior
 as current just because the claim is faithful to the thread.
 
 **With subagents:** one skeptic per pair (or per claim). Each **returns** its verdict
-object `{ claimId, evidenceId, verdict, note }` — it must **not write any file**. The
+object `{ claimId, evidenceId, sig, verdict, note }` — it must **not write any file**.
+`sig` is copied from the pair and names the claim text and evidence that were judged:
+`verify --apply` refuses a verdict without it, or given for another text. The
 orchestrator merges every returned verdict into **one** `verdicts.json` (`applyVerdicts`
 accepts `{ "pairs": [ … ] }` or a bare `[ … ]` array). If skeptics each wrote their own
 file, only one would get applied and the rest would be silently dropped. Then:
@@ -137,8 +139,8 @@ node scripts/ultradoc.mjs check  --semantic            --run <dir>
 skeptical default. The gate is identical — only the speed differs.
 
 **How the gate folds (so you know the stakes).** A claim **fails** if *any* of its
-cited items is `refuted`, or if *all* of its cited items are `unsupported` (`verify.ts`
-→ `reduceVerdicts`). Because the fold is already AND-across-evidence, **one honest
+cited items is `refuted`, if *all* of its cited items are `unsupported`, or if one was
+not judged (`verify.ts` → `reduceVerdicts`). Because the fold is already AND-across-evidence, **one honest
 skeptic per pair is enough**. Multi-vote (several skeptics on the same claim,
 majority-refute kills) is an *optional* escalation — reserve it for a single
 load-bearing claim whose verdict you don't trust, not the default.

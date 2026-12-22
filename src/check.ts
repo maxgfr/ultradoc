@@ -1,6 +1,6 @@
 import { readEvidence } from "./dossier.js";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve as resolvePath, sep } from "node:path";
 import {
   citedEvidenceIds,
@@ -18,7 +18,7 @@ import { headCommit, sameCommit } from "./clone.js";
 import type { CheckResult, DocPlan, DossierMeta, EvidenceItem, RevalidationFailure, RevalidationStats, VerifyResult } from "./types.js";
 // Import cycle with verify.ts (which reuses check's claim parsing) — safe: both
 // sides only call the other's functions at run time, never during module init.
-import { buildWorklist, reduceVerdicts, VERIFY_MAX } from "./verify.js";
+import { buildWorklist, pairKey, reduceVerdicts, VERIFY_MAX } from "./verify.js";
 
 // Re-exported so existing consumers (verify.ts, tests) keep one import site.
 export { type ClaimUnit, citationsIn, citedEvidenceIds, claimUnitsOf } from "./citations.js";
@@ -87,6 +87,7 @@ interface PinnedClone {
   head?: string;
   headMatches: boolean;
   staleWarning?: string;
+  error?: string; // meta.json is there and cannot be read
 }
 
 // Best-effort: silent when meta/repoDir/git are unavailable — but the caller
@@ -113,8 +114,8 @@ function pinnedClone(dir: string): PinnedClone {
     } else {
       pin.staleWarning = `dossier was built at ${meta.commit} but the tree is now at ${head} — line-anchored citations may have drifted; re-run \`ask\`.`;
     }
-  } catch {
-    /* meta unreadable — no guard */
+  } catch (e) {
+    pin.error = `meta.json is unreadable (${(e as Error).message}): the evidence cannot be checked against its source; re-run \`ask\`.`;
   }
   return pin;
 }
@@ -160,6 +161,8 @@ export function snippetMatches(stored: string, fileLines: string[], start: numbe
   return { ok, matched, total };
 }
 
+const NO_CLONE = "no pinned clone recorded in meta.json";
+
 // "path:12" or "path:12-30" — the only location shapes that name repo lines.
 const FILE_LOC_RE = /^(.+?):(\d+)(?:-(\d+))?$/;
 
@@ -176,8 +179,10 @@ function revalidateEvidence(pin: PinnedClone, evidence: EvidenceItem[], errors: 
     (e) => (e.source === "code" || e.source === "docs") && !!e.location && !/^https?:\/\//.test(e.ref) && !/^https?:\/\//.test(e.location as string),
   );
   if (!pin.meta?.commit) {
-    stats.skipped = "no pinned clone recorded in meta.json";
-    return stats; // hand-assembled dossier: nothing claims a clone — stay quiet
+    // Hand-assembled dossier: nothing claims a clone, so stay quiet. A folder
+    // that is not a git repository was read all the same, and is said.
+    stats.skipped = pin.meta?.repoDir ? "the source is not a git repository, so no commit pins the excerpts" : NO_CLONE;
+    return stats;
   }
   if (!pin.repoDir) {
     stats.skipped = `the recorded clone ${pin.recordedRepoDir ?? "(unknown)"} no longer exists`;
@@ -282,11 +287,12 @@ function missingDocSections(dir: string, answerPath: string, answer: string): st
   let plan: DocPlan;
   try {
     plan = JSON.parse(readFileSync(planPath, "utf8")) as DocPlan;
-  } catch {
-    return undefined;
+    if (!Array.isArray(plan?.sections)) throw new Error("no sections");
+  } catch (e) {
+    return `DOC.plan.json is unreadable (${(e as Error).message}): the planned sections cannot be checked. Re-run \`doc\`.`;
   }
   const headings = headingsOf(answer);
-  const missing = (plan.sections ?? []).map((s) => s.title).filter((title) => !headings.some((h) => h.includes(title.toLowerCase())));
+  const missing = plan.sections.map((s) => s.title).filter((title) => !headings.some((h) => h.includes(title.toLowerCase())));
   if (missing.length) return `DOC.md is missing planned section(s): ${missing.join(", ")}. Write each section from DOC.todo.md or drop it from the plan.`;
   return undefined;
 }
@@ -331,7 +337,13 @@ export function answerClaimSignature(answer: string, evidence: EvidenceItem[]): 
 // one recording no verdicts) is an error unless --allow-unverified explicitly
 // downgrades it to a warning. The pass/fail is re-reduced from verdicts[] so a
 // doctored `ok: true` summary cannot pass the gate.
-function applySemantic(dir: string, result: CheckResult, answer: string, evidence: EvidenceItem[], allowUnverified = false, answerFile?: string): void {
+function applySemantic(
+  dir: string,
+  result: CheckResult,
+  answer: string,
+  evidence: EvidenceItem[],
+  { allowUnverified = false, strict = false }: Pick<CheckOptions, "allowUnverified" | "strict">,
+): void {
   const p = join(dir, "VERIFY.json");
   const unverified = (what: string): void => {
     const fix = "run `verify` then `verify --apply <verdicts.json>` first";
@@ -392,16 +404,22 @@ function applySemantic(dir: string, result: CheckResult, answer: string, evidenc
   // capped run; a run capped with a smaller custom maxVerify may report claims
   // here it intentionally excluded — re-verify at the default cap or pass
   // --allow-unverified.
-  const pairKey = (p: { claimId: string; evidenceId: string }): string => `${p.claimId}/${p.evidenceId}`;
   let expectedPairs: string[];
-  let currentPairs: Set<string>;
+  let currentPairs: Map<string, string | undefined>;
   try {
-    expectedPairs = buildWorklist(dir, { answerFile }).worklist.pairs.map(pairKey);
+    expectedPairs = buildWorklist(dir, { answerText: answer }).worklist.pairs.map(pairKey);
     // Coverage retains the default cap, but any supplied verdict about a current
     // pair still matters, including a refutation beyond that cap.
-    currentPairs = new Set(buildWorklist(dir, { answerFile, maxVerify: Number.MAX_SAFE_INTEGER }).worklist.pairs.map(pairKey));
+    currentPairs = new Map(buildWorklist(dir, { answerText: answer, maxVerify: Number.MAX_SAFE_INTEGER }).worklist.pairs.map((p) => [pairKey(p), p.sig]));
   } catch {
     unverified("the current claim/evidence worklist cannot be derived");
+    return;
+  }
+  // The answer can stay word for word the same while `ask` puts another excerpt
+  // behind [E1]: a verdict counts only for the evidence it was given on.
+  const moved = sem.verdicts.filter((v) => v && currentPairs.has(pairKey(v)) && v.sig !== currentPairs.get(pairKey(v))).map(pairKey);
+  if (moved.length) {
+    unverified(`the evidence changed since \`verify --apply\`, or the verdict does not say what it was given on (${[...new Set(moved)].join(", ")})`);
     return;
   }
   if (expectedPairs.length) {
@@ -424,21 +442,23 @@ function applySemantic(dir: string, result: CheckResult, answer: string, evidenc
     unverified("VERIFY.json contains rows but 0 adjudicated verdicts — the support gate never engaged (re-run verify --apply with valid verdict tokens)");
     return;
   }
-  if (!reduced.ok) {
+  if (reduced.failures.length) {
     result.ok = false;
     result.errors.push(`Semantic verification failed: ${reduced.failures.length} claim(s) refuted or unsupported by their cited evidence (see VERIFY.json).`);
   }
-  if (reduced.unadjudicated?.length) {
-    result.warnings.push(`${reduced.unadjudicated.length} claim(s) not fully adjudicated by verify.`);
-  }
+  if (reduced.unadjudicated.length) unverified(`${reduced.unadjudicated.length} claim(s) not fully adjudicated by verify`);
   // Pairs past the cap were never in the worklist, so no row above speaks for
-  // them. Their absence has to be said: the gate judged a sample.
+  // them. Their absence has to be said: the gate judged a sample, which is not
+  // enough for --strict.
   const judged = new Set(currentVerdicts.filter((v) => v.verdict).map(pairKey));
-  const unjudged = [...currentPairs].filter((p) => !judged.has(p)).length;
+  const unjudged = [...currentPairs.keys()].filter((p) => !judged.has(p)).length;
   if (unjudged > reduced.pairs - reduced.adjudicated) {
-    result.warnings.push(
-      `${unjudged} of ${currentPairs.size} cited claim/evidence pair(s) were never judged: verify stops at ${VERIFY_MAX}. Re-run \`verify --max-verify ${currentPairs.size}\`, or split the answer.`,
-    );
+    result.semantic.beyondCap = unjudged;
+    const msg = `${unjudged} of ${currentPairs.size} cited claim/evidence pair(s) were never judged: verify stops at ${VERIFY_MAX}. Re-run \`verify --max-verify ${currentPairs.size}\`, or split the answer.`;
+    if (strict && !allowUnverified) {
+      result.ok = false;
+      result.errors.push(msg);
+    } else result.warnings.push(msg);
   }
 }
 
@@ -614,6 +634,12 @@ export function checkRun(dir: string, opts: CheckOptions = {}): CheckResult {
     warnings.push(`${uncited.length} evidence item(s) were not cited (informational).`);
   }
   if (pin.staleWarning) warnings.push(pin.staleWarning);
+  if (pin.error) errors.push(pin.error);
+  if (opts.answerText === undefined && pin.meta && statSync(answerPath).mtimeMs < Date.parse(pin.meta.builtAt)) {
+    warnings.push(
+      `${basename(answerPath)} is older than the evidence beside it: its [E#] ids may name other excerpts than the ones it was written from. Read it again against EVIDENCE.md.`,
+    );
+  }
   const revalidation = revalidateEvidence(pin, evidence, errors, warnings);
 
   const result: CheckResult = {
@@ -628,7 +654,7 @@ export function checkRun(dir: string, opts: CheckOptions = {}): CheckResult {
     fencedOnly,
     revalidation,
   };
-  if (opts.semantic) applySemantic(dir, result, answer, evidence, opts.allowUnverified, opts.answerFile);
+  if (opts.semantic) applySemantic(dir, result, answer, evidence, opts);
   return result;
 }
 
@@ -645,7 +671,7 @@ export function formatCheckReport(r: CheckResult, dir: string): string {
     const v = r.revalidation;
     if (v.skipped) {
       // The no-meta case stays quiet: a hand-assembled dossier claims no clone.
-      if (v.skipped !== "no pinned clone recorded in meta.json") lines.push(`  evidence:  re-validation skipped (${v.skipped})`);
+      if (v.skipped !== NO_CLONE) lines.push(`  evidence:  re-validation skipped (${v.skipped})`);
     } else if (v.attempted > 0) {
       lines.push(`  evidence:  re-validated ${v.validated}/${v.attempted} code/docs excerpt(s) against the pinned clone`);
     }
@@ -657,6 +683,7 @@ export function formatCheckReport(r: CheckResult, dir: string): string {
   }
   for (const e of r.errors) lines.push(`  ✗ ${e}`);
   for (const w of r.warnings) lines.push(`  ⚠ ${w}`);
-  lines.push(r.ok ? `  ✓ answer is grounded — every citation resolves to evidence` : `  ✗ answer is NOT grounded`);
+  const unread = r.revalidation?.skipped && r.revalidation.skipped !== NO_CLONE ? "; the excerpts were NOT compared with their source" : "";
+  lines.push(r.ok ? `  ✓ answer is grounded — every citation resolves to evidence${unread}` : `  ✗ answer is NOT grounded`);
   return lines.join("\n");
 }

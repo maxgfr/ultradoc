@@ -49,6 +49,8 @@ doubt, cite the evidence id.
   cited fraction drops below `--coverage-min` (default 0.7); `check --strict`
   requires **every** claim to be cited (use it for `ask` answers — docs prose may
   keep the default). This is what stops "one real `[E1]` + paragraphs of memory".
+  Short sentences count ("It retries forever."); a lead-in ending in `:`, a
+  question, a bold label, a table header and a line of only code do not.
 - A citation that appears **only inside a code fence** or inline code does not
   ground a claim (warned; an error under `--strict`).
 - Markdown links `[text](url)` are **not** citations and are ignored.
@@ -84,8 +86,11 @@ item *supports* the claim. `verify` closes that gap:
 - You adjudicate each: `supported` · `partial` · `unsupported` · `refuted`
   (+ a short note), and save the filled file.
 - `verify --apply <verdicts.json>` then `check --semantic` **fail** when a
-  claim's cited evidence refutes it, or when every cited item is unsupported —
-  on top of the resolution gate, never relaxing it.
+  claim's cited evidence refutes it, when every cited item is unsupported, or
+  when a pair was not judged — on top of the resolution gate, never relaxing it.
+- A verdict is bound to the claim text and the excerpt it was given on (`sig` in
+  the worklist). Change either, by an edit or by another `ask` into the same
+  folder, and it is refused: re-run `verify` and judge again.
 - `check --semantic` is **fail-closed**: with no `VERIFY.json` (or one recording
   no verdicts) it exits non-zero, so a passing semantic exit always means the
   support gate actually ran. Pass `--allow-unverified` to skip it explicitly.

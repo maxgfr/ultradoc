@@ -85,10 +85,16 @@ describe("check --semantic coverage is per claim↔evidence PAIR", () => {
     writeFileSync(join(dir, "ANSWER.md"), `# Retry\n\n${claims.join("\n")}\n`);
     expect(runVerify(dir)).toMatchObject({ total: VERIFY_MAX + 5 });
     apply(dir, { E1: "supported" });
-    expect(gate(dir).ok).toBe(true);
-    expect(gate(dir).warnings.join(" ")).toContain(`5 of ${VERIFY_MAX + 5} cited claim/evidence pair(s) were never judged`);
+    const said = `5 of ${VERIFY_MAX + 5} cited claim/evidence pair(s) were never judged`;
+    const loose = checkRun(dir, { semantic: true });
+    expect(loose.ok).toBe(true);
+    expect(loose.warnings.join(" ")).toContain(said);
+    // --strict asks for every claim: a sample is not enough.
+    expect(gate(dir).ok).toBe(false);
+    expect(gate(dir).errors.join(" ")).toContain(said);
     runVerify(dir, { maxVerify: VERIFY_MAX + 5 });
     apply(dir, { E1: "supported" });
+    expect(gate(dir)).toMatchObject({ ok: true, errors: [] });
     expect(gate(dir).warnings.join(" ")).not.toMatch(/never judged/);
     rmSync(dir, { recursive: true, force: true });
   });

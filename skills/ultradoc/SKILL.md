@@ -75,7 +75,7 @@ verification below. A resolvable citation alone does not prove its claim.
 5. Run `verify --run <run-dir>`, judge every claim↔evidence pair skeptically as
    `supported`, `partial`, `refuted` or `unsupported`, with a concrete note.
    Cross-check issue/PR assertions against current code. Fold verdicts into one
-   file, then run `verify --apply <verdicts.json> --run <run-dir>` and
+   file, keeping each pair's `sig` (after an edit, re-run `verify`), then run `verify --apply <verdicts.json> --run <run-dir>` and
    `check --semantic --run <run-dir>`. Missing verification fails closed.
    Fix, weaken, drop or re-retrieve unsupported claims and re-verify; never
    bypass the gate to obtain a pass.

@@ -259,9 +259,39 @@ export function collectCitationTokens(text: string): CollectedCitations {
   return { tokens: grounding, fencedOnly: inertOnly };
 }
 
-// Claim units shorter than this (after trimming) are exempt from the coverage
-// count — transitions like "In short:" or "This has two parts:" carry no claim.
+// Units at least this long (after trimming) always count as claims.
 const MIN_CLAIM_LEN = 25;
+// How many words make a sentence of a short unit that nothing punctuates.
+const MIN_BARE_WORDS = 3;
+
+/**
+ * Whether a unit asserts something, and so has to cite evidence.
+ *
+ * Length alone let the shortest facts through: "It deletes all files." is 21
+ * characters. A short unit is a claim when it is a sentence. A lead-in ("In
+ * short:"), a question, a pointer ("See below."), a label, a table's header and
+ * a line of nothing but code are not.
+ */
+export function isClaim(text: string, header = false): boolean {
+  if (stripInlineCode(text).trim().length >= MIN_CLAIM_LEN) return true;
+  const prose = stripInlineCode(text)
+    .replace(new RegExp(TOKEN_RE.source, "g"), (m, tok) => (isCitation(tok) ? " " : m))
+    .replace(/["')\]*_\s]+$/, "")
+    .trim();
+  const words = prose.split(/\s+/).filter((w) => /\p{L}/u.test(w)).length;
+  if (words < 2 || header || /[:?]$|^(see|cf)\b/i.test(prose)) return false;
+  // A heading written in bold is a label.
+  return /[.!…。！]$/.test(prose) || (words >= MIN_BARE_WORDS && !/^\s*(\*\*|__).*\1\s*$/.test(text));
+}
+
+/** The header rows of the answer's tables: they name columns and claim nothing. */
+function tableHeaders(text: string): Set<string> {
+  const rows = engineClaimUnits(text, { blockquotes: "prose", keepInlineCode: true, skipTableHeader: true }).flatMap((u) =>
+    u.kind === "text" ? [u.text] : u.items,
+  );
+  const kept = new Set(rows);
+  return new Set(claimUnitsOf(text).flatMap((u) => (u.kind === "text" && !kept.has(u.text) ? [u.text.trim()] : [])));
+}
 
 /**
  * What a claim unit still says after the sentence its last citation closes.
@@ -284,7 +314,7 @@ export function uncitedTail(text: string): string | undefined {
   const closed = /[.!?]["')\]*_]*\s*$/.test(text.slice(0, start));
   const rest = text.slice(end);
   const tail = (closed ? rest : (/^[\s\S]*?[.!?]["')\]*_]*\s+([\s\S]*)$/.exec(rest)?.[1] ?? "")).trim();
-  return stripInlineCode(tail).trim().length >= MIN_CLAIM_LEN ? tail : undefined;
+  return isClaim(tail) ? tail : undefined;
 }
 
 // Words that are syntax, not the name of anything in the project.
@@ -323,15 +353,16 @@ export function claimCoverage(text: string, _evidence: EvidenceItem[]): Coverage
     if (u.kind === "text") sink.push(u.text);
     else for (const it of u.items) sink.push(it);
   }
+  const headers = tableHeaders(text);
   let counted = 0;
   let cited = 0;
   const uncited: string[] = [];
   for (const c of claims) {
     const trimmed = c.trim();
-    // Length counts on the code-stripped form so a line of pure inline code or
-    // a short transition dressed in backticks stays exempt; the echoed text
-    // keeps the original spans.
-    if (stripInlineCode(trimmed).trim().length < MIN_CLAIM_LEN) continue;
+    // Judged on the code-stripped form so a line of pure inline code or a short
+    // transition dressed in backticks stays exempt; the echoed text keeps the
+    // original spans.
+    if (!isClaim(trimmed, headers.has(trimmed))) continue;
     counted++;
     if (citationsIn(trimmed).length > 0) cited++;
     else if (uncited.length < 8) uncited.push(trimmed.slice(0, 160));
@@ -340,7 +371,7 @@ export function claimCoverage(text: string, _evidence: EvidenceItem[]): Coverage
   const unknownsWithCitations: string[] = [];
   for (const u of unknowns) {
     const trimmed = u.trim();
-    if (stripInlineCode(trimmed).trim().length < MIN_CLAIM_LEN) continue;
+    if (!isClaim(trimmed)) continue;
     declaredUnknowns++;
     // An "unknown" that cites evidence is not an unknown — it is a claim parked
     // where the coverage gate cannot see it. Surface it rather than exempt it

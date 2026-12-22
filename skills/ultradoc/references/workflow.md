@@ -125,15 +125,15 @@ See `./orchestration.md`.
      (`supported` · `partial` · `refuted` · `unsupported` + a note). A pair
      flagged **⚠ cross-check** is grounded in an issue/PR and must be judged
      against CURRENT code. Collect every verdict into a **single**
-     `verdicts.json` (`./orchestration.md` has the verdict table and the
-     return contract), then:
+     `verdicts.json`, each with its pair's `sig` (`./orchestration.md` has the
+     verdict table and the return contract), then:
      ```
      node scripts/ultradoc.mjs verify --apply verdicts.json --run <dir>
      node scripts/ultradoc.mjs check  --semantic            --run <dir>
      ```
      `check --semantic` **fails when `VERIFY.json` is missing** (or pass
-     `--allow-unverified` to skip the gate explicitly), and on any refuted or
-     unsupported claim — closing the gap where a citation *resolves* but does not
+     `--allow-unverified` to skip the gate explicitly), and on any refuted,
+     unsupported or unjudged claim — closing the gap where a citation *resolves* but does not
      back the claim. Fix the claim (re-cite, weaken, drop, or retrieve better)
      and re-verify. Then self-review against `./answer-rubric.md`.
 
