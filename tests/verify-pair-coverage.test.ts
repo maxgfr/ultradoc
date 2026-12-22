@@ -77,6 +77,22 @@ describe("check --semantic coverage is per claim↔evidence PAIR", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  it("says how many pairs nobody judged when the answer outgrew the cap", () => {
+    // 45 claims, 40 judged: the report read "supported 40" and nothing else.
+    const dir = scratch();
+    writeFileSync(join(dir, "evidence.json"), JSON.stringify(EVIDENCE));
+    const claims = Array.from({ length: VERIFY_MAX + 5 }, (_, i) => `- The client retries connection errors in case ${i}. [E1]`);
+    writeFileSync(join(dir, "ANSWER.md"), `# Retry\n\n${claims.join("\n")}\n`);
+    expect(runVerify(dir)).toMatchObject({ total: VERIFY_MAX + 5 });
+    apply(dir, { E1: "supported" });
+    expect(gate(dir).ok).toBe(true);
+    expect(gate(dir).warnings.join(" ")).toContain(`5 of ${VERIFY_MAX + 5} cited claim/evidence pair(s) were never judged`);
+    runVerify(dir, { maxVerify: VERIFY_MAX + 5 });
+    apply(dir, { E1: "supported" });
+    expect(gate(dir).warnings.join(" ")).not.toMatch(/never judged/);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   it("a foreign supporting row cannot rescue unsupported current pairs", () => {
     const dir = dossier();
     apply(dir, { E1: "unsupported", E2: "unsupported" });

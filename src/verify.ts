@@ -1,4 +1,4 @@
-import { readEvidence } from "./dossier.js";
+import { fenceFor, readEvidence } from "./dossier.js";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ClaimEvidencePair, EvidenceItem, Verdict, VerdictKind, VerifyResult } from "./types.js";
@@ -14,6 +14,7 @@ export interface VerifyWorklist {
   run: string;
   pairs: ClaimEvidencePair[];
   uncitedClaims: { claimId: string; claim: string }[]; // claims with no citation — cite or delete
+  total: number; // pairs the answer holds; more than `pairs` when the cap cut some
 }
 
 export interface BuiltWorklist {
@@ -81,11 +82,14 @@ export function buildWorklist(dir: string, opts: { maxVerify?: number; answerFil
       if (!e) continue;
       pairs.push({
         claimId,
-        claim: claim.trim().slice(0, 400),
+        claim: claim.trim(),
         evidenceId: id,
         ref: e.ref,
         source: e.source,
-        digest: (e.snippet || e.title || e.ref).slice(0, 600),
+        // Whole, like the claim: both used to be cut without a word, and a judge
+        // told to refuse what the text does not say then refused a claim whose
+        // line was past the cut. Every source bounds its own excerpts.
+        digest: e.snippet || e.title || e.ref,
         ...(e.source === "issue" || e.source === "pr" ? { crossCheck: true } : {}),
         score: e.score,
       });
@@ -101,7 +105,7 @@ export function buildWorklist(dir: string, opts: { maxVerify?: number; answerFil
           .sort((a, b) => b.score - a.score || a.claimId.localeCompare(b.claimId) || a.evidenceId.localeCompare(b.evidenceId))
           .slice(0, max)
       : pairs;
-  const worklist: VerifyWorklist = { run: dir, pairs: kept.map(({ score, ...rest }) => rest), uncitedClaims };
+  const worklist: VerifyWorklist = { run: dir, pairs: kept.map(({ score, ...rest }) => rest), uncitedClaims, total: pairs.length };
   return { worklist, total: pairs.length, kept: kept.length };
 }
 
@@ -143,7 +147,10 @@ function renderWorklistMd(wl: VerifyWorklist, total: number, kept: number): stri
   for (const p of wl.pairs) {
     out.push(`## ${p.claimId} · ${p.evidenceId} (${p.source} · ${p.ref})${p.crossCheck ? " · ⚠ cross-check" : ""}`);
     out.push(`**Claim:** ${p.claim}`);
-    out.push(`**Cited evidence:** ${p.digest}`);
+    // Fenced as in EVIDENCE.md: this is outsider text, and a line of it could
+    // otherwise pass for a line of the worklist.
+    const fence = fenceFor(p.digest);
+    out.push(`**Cited evidence:**`, "", fence, p.digest, fence, "");
     out.push(`**Verdict:** _____ · **Note:** _____`);
     out.push("");
   }

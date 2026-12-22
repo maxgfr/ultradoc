@@ -332,6 +332,60 @@ describe("shipped example dossier", () => {
     const r = checkRun(resolve("assets/example-dossier"), { strict: true });
     expect(r.errors).toEqual([]);
     expect(r.ok).toBe(true);
+    // Its claims stay within what the cited excerpts show.
+    expect(r.warnings.join("\n")).not.toMatch(/does not contain|do not contain|after (its|their) last citation/);
+  });
+});
+
+// A citation that resolves can still sit next to something it does not say.
+describe("checkRun — what a resolving citation hides", () => {
+  const SNIPPET = "export const defaults = { limit: 2, backoffLimit: Infinity };";
+  const warningsFor = (body: string, question?: string): string => {
+    writeFileSync(join(dir, "evidence.json"), JSON.stringify([{ ...EVIDENCE[0], snippet: SNIPPET }, EVIDENCE[1]]));
+    if (question) writeFileSync(join(dir, "meta.json"), JSON.stringify({ question, repo: "x", sources: ["code"], semantic: false, evidenceCount: 2 }));
+    answer(body);
+    const r = checkRun(dir, { strict: true });
+    rmSync(dir, { recursive: true, force: true });
+    expect(r.errors).toEqual([]);
+    return r.warnings.join("\n");
+  };
+
+  it("names an invented option the cited excerpt does not contain", () => {
+    const w = warningsFor("Retries stop after `limit` attempts, unless `retryUnsafeMethods` is set [E1].");
+    expect(w).toContain("`retryUnsafeMethods` (cites E1)");
+    expect(w).not.toContain("`limit`");
+  });
+
+  it("accepts names from the excerpt, its path or the question, and leaves literals and commands alone", () => {
+    const w = warningsFor(
+      "`defaults.backoffLimit` in `src/retry.ts` is `Infinity`, not `undefined`; `maxDelay` is not an option, see `npm run whatever` [E1].",
+      "is there a maxDelay option?",
+    );
+    expect(w).not.toMatch(/name code/);
+  });
+
+  it("does not judge names under a declared-unknowns heading", () => {
+    const w = warningsFor("The attempt limit defaults to two [E1].\n\n## Unknowns\n\nWhether `Retry-After` is honoured.");
+    expect(w).not.toMatch(/name code/);
+  });
+
+  it("quotes the sentences that follow a paragraph's last citation", () => {
+    const w = warningsFor("The attempt limit defaults to two [E1]. The delay is always capped at thirty seconds.");
+    expect(w).toMatch(/1 paragraph\(s\).*"The delay is always capped at thirty seconds\."/);
+  });
+
+  it.each([
+    "The attempt limit defaults to two [E1].",
+    "The attempt limit defaults to two. [E1]",
+    "The attempt limit [E1] defaults to two for every single method.",
+    "The delay grows on every attempt. The attempt limit defaults to two [E1] [E2].",
+    "The attempt limit defaults to two [E1]. See below.",
+  ])("finds no uncited tail in: %s", (body) => {
+    expect(warningsFor(body)).not.toMatch(/last citation/);
+  });
+
+  it("reads a citation placed after the full stop as closing that sentence", () => {
+    expect(warningsFor("The attempt limit defaults to two. [E1] The delay is always capped at thirty seconds.")).toMatch(/last citation/);
   });
 });
 

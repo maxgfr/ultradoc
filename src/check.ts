@@ -2,12 +2,23 @@ import { readEvidence } from "./dossier.js";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve as resolvePath, sep } from "node:path";
-import { citedEvidenceIds, claimCoverage, codeMask, collectCitationTokens, claimUnitsOf, resolveAlias, SHAPE } from "./citations.js";
+import {
+  citedEvidenceIds,
+  claimCoverage,
+  codeMask,
+  collectCitationTokens,
+  claimUnitsOf,
+  isDeclaredUnknown,
+  resolveAlias,
+  SHAPE,
+  uncitedTail,
+  unseenNames,
+} from "./citations.js";
 import { headCommit, sameCommit } from "./clone.js";
 import type { CheckResult, DocPlan, DossierMeta, EvidenceItem, RevalidationFailure, RevalidationStats, VerifyResult } from "./types.js";
 // Import cycle with verify.ts (which reuses check's claim parsing) — safe: both
 // sides only call the other's functions at run time, never during module init.
-import { buildWorklist, reduceVerdicts } from "./verify.js";
+import { buildWorklist, reduceVerdicts, VERIFY_MAX } from "./verify.js";
 
 // Re-exported so existing consumers (verify.ts, tests) keep one import site.
 export { type ClaimUnit, citationsIn, citedEvidenceIds, claimUnitsOf } from "./citations.js";
@@ -420,6 +431,15 @@ function applySemantic(dir: string, result: CheckResult, answer: string, evidenc
   if (reduced.unadjudicated?.length) {
     result.warnings.push(`${reduced.unadjudicated.length} claim(s) not fully adjudicated by verify.`);
   }
+  // Pairs past the cap were never in the worklist, so no row above speaks for
+  // them. Their absence has to be said: the gate judged a sample.
+  const judged = new Set(currentVerdicts.filter((v) => v.verdict).map(pairKey));
+  const unjudged = [...currentPairs].filter((p) => !judged.has(p)).length;
+  if (unjudged > reduced.pairs - reduced.adjudicated) {
+    result.warnings.push(
+      `${unjudged} of ${currentPairs.size} cited claim/evidence pair(s) were never judged: verify stops at ${VERIFY_MAX}. Re-run \`verify --max-verify ${currentPairs.size}\`, or split the answer.`,
+    );
+  }
 }
 
 // Validate that an answer is grounded. Two guards: (1) every citation resolves
@@ -549,11 +569,20 @@ export function checkRun(dir: string, opts: CheckOptions = {}): CheckResult {
   const byId = new Map(evidence.map((e) => [e.id, e] as const));
   const issueOnly: string[] = [];
   let issueOnlyCount = 0;
+  const pin = pinnedClone(dir);
+  const tails: string[] = [];
+  const unseen: string[] = [];
   for (const u of claimUnitsOf(answer)) {
     for (const part of u.kind === "text" ? [u.text] : u.items) {
       const cited = citedEvidenceIds(part, evidence)
         .map((id) => byId.get(id))
         .filter((e): e is EvidenceItem => !!e);
+      if (cited.length && !isDeclaredUnknown(u)) {
+        const tail = uncitedTail(part);
+        if (tail) tails.push(`"${tail.slice(0, 120)}"`);
+        const names = unseenNames(part, cited, pin.meta?.question);
+        if (names.length) unseen.push(`${names.map((n) => `\`${n}\``).join(", ")} (cites ${cited.map((e) => e.id).join(", ")})`);
+      }
       if (cited.length && cited.every((e) => e.source === "issue" || e.source === "pr")) {
         issueOnlyCount++;
         if (issueOnly.length < 3) issueOnly.push(`"${part.trim().slice(0, 120)}"`);
@@ -566,6 +595,17 @@ export function checkRun(dir: string, opts: CheckOptions = {}): CheckResult {
         `cross-check the current source and cite the code or the fixing release alongside: ${issueOnly.join("; ")}`,
     );
   }
+  // Two things a resolving citation hides. Warnings, because both have an honest
+  // form: a claim that a name does NOT exist cites evidence without it.
+  if (tails.length) {
+    warnings.push(`${tails.length} paragraph(s) go on after their last citation; what follows it cites nothing: ${tails.slice(0, 3).join("; ")}`);
+  }
+  if (unseen.length) {
+    warnings.push(
+      `${unseen.length} claim(s) name code that their cited evidence does not contain: ${unseen.slice(0, 5).join("; ")}. ` +
+        `Cite the excerpt that shows it, or drop it; keep it only to say that it is absent.`,
+    );
+  }
   const missingSections = missingDocSections(dir, answerPath, answer);
   if (missingSections) errors.push(missingSections);
   if (citations.length > 0 && citedIds.size === 0) {
@@ -573,7 +613,6 @@ export function checkRun(dir: string, opts: CheckOptions = {}): CheckResult {
   } else if (uncited.length) {
     warnings.push(`${uncited.length} evidence item(s) were not cited (informational).`);
   }
-  const pin = pinnedClone(dir);
   if (pin.staleWarning) warnings.push(pin.staleWarning);
   const revalidation = revalidateEvidence(pin, evidence, errors, warnings);
 

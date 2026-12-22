@@ -45702,6 +45702,31 @@ function collectCitationTokens(text) {
   return { tokens: grounding, fencedOnly: inertOnly };
 }
 var MIN_CLAIM_LEN = 25;
+function uncitedTail(text) {
+  let end = -1;
+  let start2 = -1;
+  for (const m of text.matchAll(new RegExp(TOKEN_RE2.source, "g"))) {
+    if (!isCitation(m[1])) continue;
+    start2 = end === m.index ? start2 : m.index;
+    end = m.index + m[0].length;
+  }
+  if (end < 0) return void 0;
+  const closed = /[.!?]["')\]*_]*\s*$/.test(text.slice(0, start2));
+  const rest = text.slice(end);
+  const tail = (closed ? rest : /^[\s\S]*?[.!?]["')\]*_]*\s+([\s\S]*)$/.exec(rest)?.[1] ?? "").trim();
+  return stripInlineCode(tail).trim().length >= MIN_CLAIM_LEN ? tail : void 0;
+}
+var LITERAL = /* @__PURE__ */ new Set(["true", "false", "null", "undefined", "none", "this", "self", "void", "string", "number", "boolean", "object"]);
+function unseenNames(text, cited, known = "") {
+  const seen = [known, ...cited.flatMap((e) => [e.title, e.ref, e.location ?? "", e.snippet])].join("\n").toLowerCase();
+  const out2 = [];
+  for (const [, span] of text.matchAll(/`([^`\n]+)`/g)) {
+    if (/\s|:\/\//.test(span)) continue;
+    const words = span.match(/[A-Za-z_$][\w$]{2,}/g) ?? [];
+    if (words.some((w) => !LITERAL.has(w.toLowerCase()) && !seen.includes(w.toLowerCase())) && !out2.includes(span)) out2.push(span);
+  }
+  return out2;
+}
 function claimCoverage(text, _evidence) {
   const claims = [];
   const unknowns = [];
@@ -45770,11 +45795,14 @@ function buildWorklist(dir, opts = {}) {
       if (!e) continue;
       pairs.push({
         claimId,
-        claim: claim.trim().slice(0, 400),
+        claim: claim.trim(),
         evidenceId: id,
         ref: e.ref,
         source: e.source,
-        digest: (e.snippet || e.title || e.ref).slice(0, 600),
+        // Whole, like the claim: both used to be cut without a word, and a judge
+        // told to refuse what the text does not say then refused a claim whose
+        // line was past the cut. Every source bounds its own excerpts.
+        digest: e.snippet || e.title || e.ref,
         ...e.source === "issue" || e.source === "pr" ? { crossCheck: true } : {},
         score: e.score
       });
@@ -45782,7 +45810,7 @@ function buildWorklist(dir, opts = {}) {
   }
   const max = Math.max(1, Math.floor(opts.maxVerify ?? VERIFY_MAX));
   const kept = pairs.length > max ? pairs.slice().sort((a, b) => b.score - a.score || a.claimId.localeCompare(b.claimId) || a.evidenceId.localeCompare(b.evidenceId)).slice(0, max) : pairs;
-  const worklist = { run: dir, pairs: kept.map(({ score, ...rest }) => rest), uncitedClaims };
+  const worklist = { run: dir, pairs: kept.map(({ score, ...rest }) => rest), uncitedClaims, total: pairs.length };
   return { worklist, total: pairs.length, kept: kept.length };
 }
 function runVerify(dir, opts = {}) {
@@ -45815,7 +45843,8 @@ _Showing ${kept} of ${total} pair(s) \u2014 capped at the highest-score evidence
   for (const p of wl.pairs) {
     out2.push(`## ${p.claimId} \xB7 ${p.evidenceId} (${p.source} \xB7 ${p.ref})${p.crossCheck ? " \xB7 \u26A0 cross-check" : ""}`);
     out2.push(`**Claim:** ${p.claim}`);
-    out2.push(`**Cited evidence:** ${p.digest}`);
+    const fence = fenceFor(p.digest);
+    out2.push(`**Cited evidence:**`, "", fence, p.digest, fence, "");
     out2.push(`**Verdict:** _____ \xB7 **Note:** _____`);
     out2.push("");
   }
@@ -46221,6 +46250,13 @@ function applySemantic(dir, result, answer, evidence, allowUnverified = false, a
   if (reduced.unadjudicated?.length) {
     result.warnings.push(`${reduced.unadjudicated.length} claim(s) not fully adjudicated by verify.`);
   }
+  const judged = new Set(currentVerdicts.filter((v) => v.verdict).map(pairKey));
+  const unjudged = [...currentPairs].filter((p2) => !judged.has(p2)).length;
+  if (unjudged > reduced.pairs - reduced.adjudicated) {
+    result.warnings.push(
+      `${unjudged} of ${currentPairs.size} cited claim/evidence pair(s) were never judged: verify stops at ${VERIFY_MAX}. Re-run \`verify --max-verify ${currentPairs.size}\`, or split the answer.`
+    );
+  }
 }
 function checkRun(dir, opts = {}) {
   const errors = [];
@@ -46313,9 +46349,18 @@ function checkRun(dir, opts = {}) {
   const byId = new Map(evidence.map((e) => [e.id, e]));
   const issueOnly = [];
   let issueOnlyCount = 0;
+  const pin = pinnedClone(dir);
+  const tails = [];
+  const unseen = [];
   for (const u of claimUnitsOf(answer)) {
     for (const part of u.kind === "text" ? [u.text] : u.items) {
       const cited = citedEvidenceIds(part, evidence).map((id) => byId.get(id)).filter((e) => !!e);
+      if (cited.length && !isDeclaredUnknown(u)) {
+        const tail = uncitedTail(part);
+        if (tail) tails.push(`"${tail.slice(0, 120)}"`);
+        const names = unseenNames(part, cited, pin.meta?.question);
+        if (names.length) unseen.push(`${names.map((n) => `\`${n}\``).join(", ")} (cites ${cited.map((e) => e.id).join(", ")})`);
+      }
       if (cited.length && cited.every((e) => e.source === "issue" || e.source === "pr")) {
         issueOnlyCount++;
         if (issueOnly.length < 3) issueOnly.push(`"${part.trim().slice(0, 120)}"`);
@@ -46327,6 +46372,14 @@ function checkRun(dir, opts = {}) {
       `${issueOnlyCount} claim(s) are grounded only in issue/PR evidence \u2014 a tracker thread describes behavior at a point in time; cross-check the current source and cite the code or the fixing release alongside: ${issueOnly.join("; ")}`
     );
   }
+  if (tails.length) {
+    warnings.push(`${tails.length} paragraph(s) go on after their last citation; what follows it cites nothing: ${tails.slice(0, 3).join("; ")}`);
+  }
+  if (unseen.length) {
+    warnings.push(
+      `${unseen.length} claim(s) name code that their cited evidence does not contain: ${unseen.slice(0, 5).join("; ")}. Cite the excerpt that shows it, or drop it; keep it only to say that it is absent.`
+    );
+  }
   const missingSections = missingDocSections(dir, answerPath, answer);
   if (missingSections) errors.push(missingSections);
   if (citations.length > 0 && citedIds.size === 0) {
@@ -46334,7 +46387,6 @@ function checkRun(dir, opts = {}) {
   } else if (uncited.length) {
     warnings.push(`${uncited.length} evidence item(s) were not cited (informational).`);
   }
-  const pin = pinnedClone(dir);
   if (pin.staleWarning) warnings.push(pin.staleWarning);
   const revalidation = revalidateEvidence(pin, evidence, errors, warnings);
   const result = {

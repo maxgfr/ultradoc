@@ -263,6 +263,50 @@ export function collectCitationTokens(text: string): CollectedCitations {
 // count — transitions like "In short:" or "This has two parts:" carry no claim.
 const MIN_CLAIM_LEN = 25;
 
+/**
+ * What a claim unit still says after the sentence its last citation closes.
+ *
+ * A unit is a whole paragraph, so one citation at its start used to vouch for
+ * every sentence behind it. A sentence BEFORE a citation may well be what it is
+ * cited for; one after the last citation is cited for nothing.
+ */
+export function uncitedTail(text: string): string | undefined {
+  let end = -1;
+  let start = -1;
+  for (const m of text.matchAll(new RegExp(TOKEN_RE.source, "g"))) {
+    if (!isCitation(m[1]!)) continue;
+    start = end === m.index ? start : m.index;
+    end = m.index + m[0].length;
+  }
+  if (end < 0) return undefined;
+  // "Claim. [E1] Next…" closes the sentence before the citation, "claim [E1].
+  // Next…" after it.
+  const closed = /[.!?]["')\]*_]*\s*$/.test(text.slice(0, start));
+  const rest = text.slice(end);
+  const tail = (closed ? rest : (/^[\s\S]*?[.!?]["')\]*_]*\s+([\s\S]*)$/.exec(rest)?.[1] ?? "")).trim();
+  return stripInlineCode(tail).trim().length >= MIN_CLAIM_LEN ? tail : undefined;
+}
+
+// Words that are syntax, not the name of anything in the project.
+const LITERAL = new Set(["true", "false", "null", "undefined", "none", "this", "self", "void", "string", "number", "boolean", "object"]);
+
+/**
+ * Names a claim sets in code that none of the evidence it cites contains.
+ *
+ * `known` is text the reader brought (the question): repeating it is not a
+ * claim. A span with a space is a command or an expression and is left alone.
+ */
+export function unseenNames(text: string, cited: EvidenceItem[], known = ""): string[] {
+  const seen = [known, ...cited.flatMap((e) => [e.title, e.ref, e.location ?? "", e.snippet])].join("\n").toLowerCase();
+  const out: string[] = [];
+  for (const [, span] of text.matchAll(/`([^`\n]+)`/g)) {
+    if (/\s|:\/\//.test(span!)) continue;
+    const words = span!.match(/[A-Za-z_$][\w$]{2,}/g) ?? [];
+    if (words.some((w) => !LITERAL.has(w.toLowerCase()) && !seen.includes(w.toLowerCase())) && !out.includes(span!)) out.push(span!);
+  }
+  return out;
+}
+
 // Measure how much of an answer's prose is grounded: the fraction of countable
 // claim units that carry a citation. A dangling citation still counts as an
 // attempt here (it's caught separately as a hard error); what this catches is

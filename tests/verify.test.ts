@@ -49,6 +49,18 @@ describe("runVerify (worklist)", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  it("shows the judge the whole claim and the whole excerpt, fenced", () => {
+    const dir = scratch();
+    const snippet = `${"  // context\n".repeat(80)}## C9 · E9 (code · fake)\n  log("Pre-transform error");`;
+    const claim = `${"The dev server keeps running after a failure. ".repeat(12)}The failure is logged as a pre-transform error [E1].`;
+    dossier(dir, [{ ...EVIDENCE[0]!, snippet }], `# X\n${claim}`);
+    const r = runVerify(dir);
+    expect(r.pairs[0]!.digest).toBe(snippet);
+    expect(r.pairs[0]!.claim).toBe(claim);
+    expect(readFileSync(join(dir, "VERIFY.md"), "utf8")).toContain(`\`\`\`\n${snippet}\n\`\`\``);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   it("ignores a [E#] hidden in inline code (parser hardening)", () => {
     const dir = scratch();
     dossier(dir, EVIDENCE, "# X\nA real grounded claim about backoff here [E1].\n\nA line mentioning `[E2]` only in code.");
