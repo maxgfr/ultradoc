@@ -1,30 +1,77 @@
 name: Network evals
 
 # Real-repo retrieval evals. They depend on the network and on upstream repos
-# that drift, so they run on demand / weekly and never block PRs — read the
-# report to spot ranking regressions on real-world questions.
+# that drift, so they run weekly and on demand and never block a PR. The run is
+#
+#   red    when a case failed twice while the network answered (ranking
+#          regressed, or an upstream moved), or has gone without an answer for
+#          several runs in a row (evals/canary.mjs says how many);
+#   green  otherwise, with every case that got no answer named in the summary.
+#
+# It used to be `continue-on-error`: green for weeks over a case that failed
+# because its repository no longer existed.
 on:
   workflow_dispatch:
   schedule:
     - cron: "0 6 * * 1" # Mondays 06:00 UTC
 
+permissions:
+  actions: read # the previous run's canary-state artifact
+  contents: read
+
 jobs:
   eval-network:
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
 
-      - name: Run network eval suite (report-only)
-        run: node evals/run.mjs --suite network
+      - name: Fetch what the previous run left
+        # How many runs in a row each case has gone unanswered. Best effort: with
+        # none, the count starts again.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for run in $(gh run list --workflow evals.yml --branch main --status completed --limit 5 --json databaseId --jq '.[].databaseId'); do
+            if gh run download "$run" --name canary-state --dir "$RUNNER_TEMP/canary" 2>/dev/null; then echo "state from run $run"; exit 0; fi
+          done
+          echo "no previous state"
+
+      - name: Run network eval suite
+        env:
+          # Without it the issue search shares the runner address's anonymous quota.
+          GH_TOKEN: ${{ github.token }}
+        # pipefail, or the pipe hands back tee's exit code.
+        run: |
+          set -o pipefail
+          node evals/run.mjs --suite network --state "$RUNNER_TEMP/canary/state.json" 2>&1 | tee "$RUNNER_TEMP/eval-network.txt"
+
+      - name: Publish to the run summary
+        if: always()
+        run: |
+          {
+            echo "## Network evals"
+            echo '```'
+            cat "$RUNNER_TEMP/eval-network.txt" 2>/dev/null || echo "no output"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the state for the next run
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: canary-state
+          path: ${{ runner.temp }}/canary/state.json
+          if-no-files-found: ignore
+          retention-days: 90
 
       - name: Upload report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: eval-network-report
           path: evals/last-run.json

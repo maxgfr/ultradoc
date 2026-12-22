@@ -7,7 +7,7 @@ regressions: run before and after, compare `evals/last-run.json`.
 
 ```bash
 pnpm run eval            # offline suite — fixtures only, deterministic, CI-blocking
-pnpm run eval:network    # real repos — drifts with upstream, report-only
+pnpm run eval:network    # real repos — weekly in CI, red on drift
 node evals/run.mjs --suite all --filter express --json
 ```
 
@@ -50,5 +50,12 @@ The last run's full results are written to `evals/last-run.json` (gitignored).
 
 Upstream repos evolve, so keep expectations drift-tolerant: prefer `refPattern`
 and directory prefixes (`^lib/`) over exact file paths, and assert that *an*
-issue matches (`issue#\\d+`) rather than a specific number. Network failures are
-report-only — the suite never breaks CI.
+issue matches (`issue#\\d+`) rather than a specific number.
+
+The suite runs weekly (`.github/workflows/evals.yml`), never on a PR. A case that
+fails is run a second time, then read by `evals/canary.mjs`:
+
+- **drift** — the repo answered and the evidence is wrong, or the repo is gone. The
+  run is red.
+- **down** — a network failure or a rate limit. The run stays green and the case is
+  reported; after four runs in a row without an answer it is red too.

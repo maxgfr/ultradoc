@@ -3,16 +3,18 @@
 // expected-evidence) cases and scores whether the expected refs surface in the
 // dossier, and how high. Zero-dependency, never bundled, never published.
 //
-//   node evals/run.mjs --suite offline|network|all [--filter <substr>] [--json] [--keep]
+//   node evals/run.mjs --suite offline|network|all [--filter <substr>] [--json] [--keep] [--state <file>]
 //
 // Offline cases run against tests/fixtures (deterministic — a failure is a
-// regression and exits non-zero). Network cases hit real repos and drift with
-// upstream, so they are report-only and always exit 0.
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+// regression and exits non-zero). Network cases hit real repos: a failure that
+// repeats while the network answers exits non-zero too, an outage does not until
+// it has lasted (evals/canary.mjs). `--state` keeps that count between runs.
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { fold, judge } from "./canary.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -24,6 +26,7 @@ const SUITE = arg("suite", "offline");
 const FILTER = arg("filter", "");
 const AS_JSON = process.argv.includes("--json");
 const KEEP = process.argv.includes("--keep");
+const STATE = arg("state", "");
 const BUNDLE = resolve(ROOT, arg("bundle", "scripts/ultradoc.mjs"));
 
 function loadCases(suite) {
@@ -74,7 +77,8 @@ function runCase(c, outRoot) {
   });
   const ms = Date.now() - started;
   if (res.status !== 0) {
-    return { id: c.id, ok: false, ms, error: (res.stderr || res.stdout || `${mode} failed`).trim().slice(0, 300), expects: [] };
+    const error = (res.stderr || res.stdout || (res.error ? `${mode} ${res.error.code ?? res.error.message}` : `${mode} failed`)).trim();
+    return { id: c.id, ok: false, ms, error, said: error, expects: [] };
   }
 
   let evidence;
@@ -116,6 +120,15 @@ function runCase(c, outRoot) {
     sections = c.expectSections.map((want) => ({ want, ok: titles.some((t) => t.includes(want.toLowerCase())) }));
   }
 
+  // What the run said it could not reach. A missing item under "rate-limited"
+  // is not a ranking regression.
+  let said = "";
+  try {
+    said = (JSON.parse(readFileSync(join(out, "meta.json"), "utf8")).notes ?? []).join("\n");
+  } catch {
+    /* no meta.json: nothing to add */
+  }
+
   const minOk = evidence.length >= (c.minItems ?? 1);
   return {
     id: c.id,
@@ -125,6 +138,7 @@ function runCase(c, outRoot) {
     minOk,
     expects,
     sections,
+    said,
   };
 }
 
@@ -138,8 +152,11 @@ if (cases.length === 0) {
 const outRoot = mkdtempSync(join(tmpdir(), "ultradoc-eval-"));
 const results = [];
 for (const c of cases) {
-  const r = runCase(c, outRoot);
+  let r = runCase(c, outRoot);
+  // Once more before calling it: a single network failure says little.
+  if (!r.ok && c.suite === "network") r = runCase(c, outRoot);
   r.suite = c.suite;
+  r.verdict = c.suite === "network" ? judge(r.ok, r.said) : r.ok ? "ok" : "regression";
   results.push(r);
   if (!AS_JSON) {
     const exp = r.expects
@@ -149,7 +166,7 @@ for (const c of cases) {
       })
       .concat((r.sections ?? []).map((s) => `${s.ok ? "✓" : "✗"} §${s.want}`))
       .join("  ");
-    console.log(`${r.ok ? "PASS" : "FAIL"}  [${c.suite}] ${r.id}  (${r.ms}ms, ${r.items ?? 0} items)  ${exp}${r.error ? `  ERROR: ${r.error}` : ""}`);
+    console.log(`${r.ok ? "PASS" : r.verdict === "unreachable" ? "DOWN" : "FAIL"}  [${c.suite}] ${r.id}  (${r.ms}ms, ${r.items ?? 0} items)  ${exp}${r.error ? `  ERROR: ${r.error.slice(0, 700)}` : ""}`);
   }
 }
 if (!KEEP) rmSync(outRoot, { recursive: true, force: true });
@@ -177,6 +194,16 @@ if (AS_JSON) {
   );
 }
 
-// Offline regressions block; network drift only reports.
+const missing = (r) => r.expects.filter((e) => !e.ok).map((e) => (e.negate ? `leaked ${e.mustNotInclude}` : `${e.refIncludes ?? e.refPattern} not in the top ${e.topN ?? "results"}`));
+const network = results
+  .filter((r) => r.suite === "network")
+  .map((r) => ({ id: r.id, verdict: r.verdict, why: (r.error ?? missing(r).join(", ")).replace(/\s+/g, " ").slice(0, 400) || "too few items" }));
+const state = fold(STATE && existsSync(STATE) ? JSON.parse(readFileSync(STATE, "utf8")) : undefined, network);
+if (STATE) {
+  mkdirSync(dirname(resolve(STATE)), { recursive: true });
+  writeFileSync(STATE, JSON.stringify(state, null, 2));
+}
+for (const finding of state.findings) console.error(`drift: ${finding}`);
+
 const offlineFailed = results.some((r) => r.suite === "offline" && !r.ok);
-process.exit(offlineFailed ? 1 : 0);
+process.exit(offlineFailed || state.red ? 1 : 0);

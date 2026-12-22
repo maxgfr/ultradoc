@@ -18,11 +18,11 @@ jobs:
         node-version: [20, 24]
     name: build-test (node ${{ matrix.node-version }})
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
           cache: pnpm
@@ -55,9 +55,9 @@ jobs:
     runs-on: ubuntu-latest
     name: install-bundle (skill installs whole, not just SKILL.md)
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -90,9 +90,9 @@ jobs:
     runs-on: ubuntu-latest
     name: runtime (Node 18 floor, zero-dep bundle)
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 18
 
@@ -104,4 +104,5 @@ jobs:
 
       - name: Citation check runs on Node 18
         run: |
-          node scripts/ultradoc.mjs check --run "$RUNNER_TEMP/u18" || true
+          echo 'Failed requests are retried with exponential backoff [E1].' > "$RUNNER_TEMP/u18/ANSWER.md"
+          node scripts/ultradoc.mjs check --run "$RUNNER_TEMP/u18" --strict

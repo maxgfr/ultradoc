@@ -21,18 +21,21 @@
     "expect": [{ "source": "code", "refPattern": "(piwik\\.js|heartbeat)", "topN": 4 }]
   },
   {
-    "id": "express-history-mergeparams",
-    "repo": "https://github.com/expressjs/express",
-    "question": "when was the mergeParams router option introduced?",
-    "args": { "sources": "history,releases" },
-    "expect": [{ "source": "history", "refPattern": "^commit:[0-9a-f]+", "topN": 6 }]
+    "id": "ky-history-introduced",
+    "repo": "https://github.com/sindresorhus/ky",
+    "question": "when was the retryOnTimeout option introduced?",
+    "args": { "sources": "history" },
+    "expect": [{ "source": "history", "refIncludes": "commit:f0fdbd4", "topN": 6 }]
   },
   {
-    "id": "cdtn-package-scoped",
-    "repo": "https://github.com/socialgouv/code-du-travail-numerique",
-    "question": "comment l'indemnité de licenciement est-elle calculée ?",
-    "args": { "sources": "code", "package": "modeles-social", "perSource": 8 },
-    "expect": [{ "source": "code", "refIncludes": "packages/code-du-travail-modeles/", "topN": 1 }]
+    "id": "vite-package-scoped",
+    "repo": "https://github.com/vitejs/vite",
+    "question": "how are the polyfill chunks for legacy browsers generated?",
+    "args": { "sources": "code", "package": "plugin-legacy", "perSource": 8 },
+    "expect": [
+      { "source": "code", "refIncludes": "packages/plugin-legacy/src/", "topN": 1 },
+      { "source": "code", "mustNotInclude": "packages/vite/" }
+    ]
   },
   {
     "id": "express-doc-generation",
