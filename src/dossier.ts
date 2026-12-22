@@ -1,5 +1,6 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { sameCommit } from "./clone.js";
 import type { EvidenceItem, SourceResult, DossierMeta, SourceKind } from "./types.js";
 import { indexDir } from "./index/structural.js";
 
@@ -100,8 +101,8 @@ export function renderEvidenceMarkdown(evidence: EvidenceItem[], meta: DossierMe
       : `> Read this to decide what to retrieve next. NOTHING WAS WRITTEN, and these ` +
           `\`[E#]\` ids are local to this drill — they are NOT the ids of any run, so ` +
           `citing them in an existing \`ANSWER.md\` would point at different evidence. ` +
-          `To cite what you see here, re-run with \`--out <dir>\` (or fold it into a run with \`ask\`) ` +
-          `and cite the ids from THAT dossier.`,
+          `To cite what you see here, re-run with \`--run <dir>\` to add it to that run's dossier ` +
+          `and cite the ids it prints.`,
   );
   // Issues, PRs and comments are written by anyone; a snippet can carry text
   // aimed at the model reading this file. Say what the fences mean up front.
@@ -136,7 +137,16 @@ export function renderEvidenceMarkdown(evidence: EvidenceItem[], meta: DossierMe
     out.push("");
     for (const it of items) {
       out.push(`### [${it.id}] ${it.title}`);
-      const meta1 = [`ref: \`${it.ref}\``, it.location ? `loc: \`${it.location}\`` : "", `score: ${it.score}`].filter(Boolean).join(" · ");
+      const meta1 = [
+        `ref: \`${it.ref}\``,
+        it.location ? `loc: \`${it.location}\`` : "",
+        `score: ${it.score}`,
+        // Said here too, not only in evidence.json: the head of a function reads
+        // like all of it.
+        it.meta?.symbolSpan ? `cut: the declaration is lines ${it.meta.symbolSpan}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
       out.push(meta1);
       if (it.url) out.push(`url: ${it.url}`);
       out.push("");
@@ -183,4 +193,67 @@ export function writeDossier(dir: string, evidence: EvidenceItem[], meta: Dossie
   writeFileSync(evidenceMd, renderEvidenceMarkdown(evidence, meta));
   writeFileSync(metaJson, JSON.stringify(meta, null, 2));
   return { dir, evidenceJson, evidenceMd, metaJson };
+}
+
+/**
+ * Add what a drill found to an existing run, so one answer can cite both.
+ *
+ * The ids already in the run keep their meaning: new items are numbered after
+ * them, and an excerpt the run already holds comes back under the id it has.
+ * Returns the drill's items as the run now names them.
+ */
+export function appendToRun(dir: string, found: EvidenceItem[], meta: DossierMeta): { items: EvidenceItem[]; added: number } {
+  const evidenceJson = join(dir, "evidence.json");
+  const metaJson = join(dir, "meta.json");
+  if (!existsSync(evidenceJson) || !existsSync(metaJson)) throw new Error(`no dossier in ${dir}: --run adds to a run that \`ask\` wrote`);
+  // Drills are fanned out in parallel, and two processes reading the same last
+  // id would hand it to two different excerpts.
+  return holding(join(dir, ".append.lock"), () => {
+    const evidence = readEvidence(evidenceJson);
+    const run = JSON.parse(readFileSync(metaJson, "utf8")) as DossierMeta;
+    if (run.commit && meta.commit && !sameCommit(run.commit, meta.commit)) {
+      throw new Error(`this drill read commit ${meta.commit.slice(0, 7)}, the run in ${dir} is pinned to ${run.commit.slice(0, 7)}: re-run \`ask\``);
+    }
+    const key = (e: EvidenceItem) => JSON.stringify([e.source, e.ref, e.location, e.snippet]);
+    const held = new Map(evidence.map((e) => [key(e), e] as const));
+    let last = Math.max(0, ...evidence.map((e) => Number(/^E(\d+)$/.exec(e.id)?.[1] ?? 0)));
+    const before = evidence.length;
+    const items = found.map((e) => {
+      const known = held.get(key(e));
+      if (known) return known;
+      const item = { ...e, id: `E${++last}` };
+      held.set(key(item), item);
+      evidence.push(item);
+      return item;
+    });
+    writeDossier(dir, evidence, {
+      ...run,
+      sources: [...new Set([...run.sources, ...meta.sources])],
+      evidenceCount: evidence.length,
+      notes: [...new Set([...run.notes, ...meta.notes])],
+    });
+    return { items, added: evidence.length - before };
+  });
+}
+
+const LOCK_WAIT_MS = 10_000;
+
+/** Run `task` while holding a lock directory, waiting for whoever has it. */
+function holding<T>(lock: string, task: () => T): T {
+  const deadline = Date.now() + LOCK_WAIT_MS;
+  for (;;) {
+    try {
+      mkdirSync(lock);
+      break;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      if (Date.now() > deadline) throw new Error(`${lock} is still held after ${LOCK_WAIT_MS / 1000}s; delete it if no drill is running`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+    }
+  }
+  try {
+    return task();
+  } finally {
+    rmdirSync(lock);
+  }
 }

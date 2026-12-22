@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -168,6 +168,81 @@ describe("ask (multi-source dossier)", () => {
     expect(r.stderr).toContain("No distinctive keywords in the question");
     expect(r.stderr).not.toMatch(/notes:\s+\d+ \(see EVIDENCE\.md\)/);
   });
+});
+
+describe("drill commands with --run (one answer cites the ask and its drills)", () => {
+  type Item = { id: string; location?: string; snippet: string };
+  const read = (dir: string) => JSON.parse(readFileSync(join(dir, "evidence.json"), "utf8")) as Item[];
+
+  it("numbers a drill's items after the run's own, and the answer can cite both", async () => {
+    const { dir, firstId } = await makeDossier();
+    const before = read(dir);
+    const r = await runCli(["symbol", "--repo", LIB, "--name", "isRetryable", "--run", dir]);
+    expect(r.exitCode).toBe(0);
+    const after = read(dir);
+    expect(after.slice(0, before.length)).toEqual(before);
+    const added = after.slice(before.length);
+    expect(added[0]!.id).toBe(`E${before.length + 1}`);
+    expect(added[0]!.snippet).toContain("status === 429");
+    expect(r.stdout).toContain(`### [${added[0]!.id}]`);
+    expect(r.stdout).not.toContain("NOTHING WAS WRITTEN");
+    expect(readFileSync(join(dir, "EVIDENCE.md"), "utf8")).toContain(`### [${added[0]!.id}]`);
+    expect(JSON.parse(readFileSync(join(dir, "meta.json"), "utf8"))).toMatchObject({ question: "retry backoff", evidenceCount: after.length });
+
+    writeFileSync(
+      join(dir, "ANSWER.md"),
+      `Requests are retried with exponential backoff [${firstId}].\n\n\`isRetryable\` accepts status \`429\` [${added[0]!.id}].\n`,
+    );
+    const check = await runCli(["check", "--run", dir, "--strict"]);
+    expect(check.exitCode).toBe(0);
+    expect(check.stdout + check.stderr).not.toMatch(/name code/);
+  });
+
+  it("returns an excerpt the run already holds under the id it has", async () => {
+    const { dir } = await makeDossier();
+    await runCli(["symbol", "--repo", LIB, "--name", "isRetryable", "--run", dir, "--json"]);
+    const once = read(dir);
+    const again = await runCli(["symbol", "--repo", LIB, "--name", "isRetryable", "--run", dir, "--json"]);
+    expect(read(dir)).toEqual(once);
+    expect((JSON.parse(again.stdout) as Item[])[0]!.id).toBe(once.find((e) => e.snippet.includes("status === 429") && e.id !== "E1")!.id);
+  });
+
+  it("refuses a run that is not there, one pinned to another commit, and --out beside it", async () => {
+    const missing = await runCli(["code", "--repo", LIB, "--q", "retry", "--run", outDir("empty")]);
+    expect(String(missing.error)).toMatch(/no dossier in/);
+
+    const { dir } = await makeDossier();
+    const both = await runCli(["code", "--repo", LIB, "--q", "retry", "--run", dir, "--out", dir]);
+    expect(both.exitCode).toBe(1);
+    expect(both.stderr).toMatch(/pass one of them/);
+
+    const meta = JSON.parse(readFileSync(join(dir, "meta.json"), "utf8"));
+    writeFileSync(join(dir, "meta.json"), JSON.stringify({ ...meta, commit: "0".repeat(40) }));
+    const before = read(dir);
+    const moved = await runCli(["code", "--repo", gitRepo, "--q", "retry", "--run", dir]);
+    expect(String(moved.error)).toMatch(/pinned to 0000000/);
+    expect(read(dir)).toEqual(before);
+  });
+
+  it("keeps ids unique when parallel processes add to the same run", async () => {
+    const { dir } = await makeDossier();
+    const before = read(dir).length;
+    const names = ["isRetryable", "retryRequest", "computeBackoff", "HttpClient"];
+    await Promise.all(
+      names.map(
+        (name) =>
+          new Promise<void>((done, reject) =>
+            execFile(process.execPath, [resolve("scripts/ultradoc.mjs"), "symbol", "--repo", LIB, "--name", name, "--run", dir], (e) =>
+              e ? reject(e) : done(),
+            ),
+          ),
+      ),
+    );
+    const ids = read(dir).map((e) => e.id);
+    expect(ids).toEqual(ids.map((_, i) => `E${i + 1}`));
+    expect(ids.length).toBeGreaterThanOrEqual(before + names.length);
+    expect(existsSync(join(dir, ".append.lock"))).toBe(false);
+  }, 30_000);
 });
 
 describe("drill commands (print evidence, write nothing)", () => {

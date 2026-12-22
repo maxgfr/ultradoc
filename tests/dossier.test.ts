@@ -49,6 +49,14 @@ describe("renderEvidenceMarkdown", () => {
     expect(md).toContain("Retrieval notes");
   });
 
+  it("says when an excerpt shows only part of its declaration", () => {
+    const md = renderEvidenceMarkdown(
+      [{ id: "E1", source: "code", title: "t", ref: "src/a.ts", location: "src/a.ts:22-51", score: 1, snippet: "x", meta: { symbolSpan: "22-58" } }],
+      { question: "q", repo: "r", host: "h", sources: ["code"], semantic: false, evidenceCount: 1, builtAt: "", notes: [] } as DossierMeta,
+    );
+    expect(md).toContain("cut: the declaration is lines 22-58");
+  });
+
   it("puts the retrieval notes BEFORE the evidence they qualify", () => {
     const ev = assignIds(results);
     const meta: DossierMeta = {

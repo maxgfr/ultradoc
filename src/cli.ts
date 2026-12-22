@@ -3,11 +3,11 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import { existsSync, realpathSync } from "node:fs";
 import { warmGrammars } from "./vendor/codeindex-engine.mjs";
 import { VERSION } from "./types.js";
-import type { AskOptions, SourceKind, SemanticTier, WebEngine, DossierMeta } from "./types.js";
+import type { AskOptions, SourceKind, SemanticTier, WebEngine, DossierMeta, EvidenceItem } from "./types.js";
 import { WEB_ENGINES } from "./types.js";
 import { runAsk, runSingleSource, buildContext } from "./ask.js";
 import { runDoc } from "./doc.js";
-import { renderEvidenceMarkdown, writeDossier } from "./dossier.js";
+import { appendToRun, renderEvidenceMarkdown, writeDossier } from "./dossier.js";
 import { checkRun, formatCheckReport } from "./check.js";
 import { runVerify, applyVerdicts, formatVerifyReport, VERIFY_MAX } from "./verify.js";
 import { webFetchUrls } from "./sources/web.js";
@@ -45,7 +45,7 @@ Usage:
 
 Commands:
   ask        Retrieve from all selected sources and write an evidence dossier.
-  code       Drill into code search only (prints evidence, writes nothing).
+  code       Drill into code search only (prints evidence; --run adds it to a run).
   issues     Drill into related issues.       prs   Drill into related PRs.
   docs       Drill into documentation.        so    Drill into StackOverflow.
   releases   Drill into release notes + changelog ("when was X added?").
@@ -124,6 +124,8 @@ Options:
   --max-chars <n>      For trace: total snippet characters, 1..200000 (default: 20000)
   --out <dir>          Dossier output dir   (default: <clone>/.ultradoc/runs/<id>)
   --run <dir>          For 'check'/'verify': the dossier dir to validate (also --out)
+                       For a drill (code, issues, symbol, web, trace…): add what
+                       it finds to that run, under ids the answer can cite
   --answer <file>      For 'check'/'verify': answer file to validate inside --run
                                        (default: ANSWER.md, else DOC.md)
   --max-verify <n>     For 'verify': cap how many claim↔evidence pairs to emit  (default: 40)
@@ -330,15 +332,21 @@ const NOTES_SHOWN = 5;
  * With `--out` it persists a real dossier, so what the drill found becomes
  * citable; the flag used to be accepted and silently dropped, which is the
  * behaviour this family refuses everywhere else (`--limt 5` ran the whole
- * search with the default budget and reported success). Without it, nothing is
+ * search with the default budget and reported success). With `--run` it adds to
+ * the dossier an answer is being written from. Without either, nothing is
  * written and the header says so — a drill's `[E#]` ids belong to no run.
  */
 function printEvidence(p: Parsed, evidence: Parameters<typeof renderEvidenceMarkdown>[0], meta: DossierMeta): void {
+  const out = p.values.out;
+  const items = p.values.run ? addToRun(p, evidence, meta) : evidence;
   if (p.bools.has("json")) {
-    process.stdout.write(JSON.stringify(evidence, null, 2) + "\n");
+    process.stdout.write(JSON.stringify(items, null, 2) + "\n");
     return;
   }
-  const out = p.values.out;
+  if (p.values.run) {
+    process.stdout.write(renderEvidenceMarkdown(items, meta) + "\n");
+    return;
+  }
   if (out) {
     const paths = writeDossier(out, evidence, meta);
     process.stdout.write(`ultradoc: ${evidence.length} evidence item(s) → ${paths.dir}\n`);
@@ -347,6 +355,15 @@ function printEvidence(p: Parsed, evidence: Parameters<typeof renderEvidenceMark
     return;
   }
   process.stdout.write(renderEvidenceMarkdown(evidence, meta, false) + "\n");
+}
+
+/** Fold a drill into the run named by `--run`, and return its items under that run's ids. */
+function addToRun(p: Parsed, evidence: EvidenceItem[], meta: DossierMeta): EvidenceItem[] {
+  if (p.values.out) fail("--run adds to an existing dossier and --out writes a new one: pass one of them");
+  const dir = resolve(p.values.run!);
+  const { items, added } = appendToRun(dir, evidence, meta);
+  process.stderr.write(`ultradoc: ${added} evidence item(s) added to ${dir}, ${items.length - added} already there; cite the ids printed here.\n`);
+  return items;
 }
 
 // Commands that index the repo — i.e. that extract symbols. Only these pay for
@@ -479,10 +496,11 @@ export async function run(argv: string[] = process.argv.slice(2)): Promise<void>
           `Trace budget: ${JSON.stringify(result.budget)}; visited ${result.visited.length} symbol(s), ${result.characters} snippet characters.`,
         ],
       };
+      if (p.values.run) result.evidence = addToRun(p, result.evidence, meta);
       if (opts.out) writeDossier(opts.out, result.evidence, meta);
       if (opts.json) process.stdout.write(JSON.stringify(result, null, 2) + "\n");
       else if (opts.out) process.stdout.write(`ultradoc trace: ${result.evidence.length} evidence item(s) → ${opts.out}\n`);
-      else process.stdout.write(renderEvidenceMarkdown(result.evidence, meta, false) + "\n");
+      else process.stdout.write(renderEvidenceMarkdown(result.evidence, meta, !!p.values.run) + "\n");
       return;
     }
 
@@ -707,7 +725,7 @@ export async function run(argv: string[] = process.argv.slice(2)): Promise<void>
         return;
       }
       process.stderr.write(
-        `ultradoc: ${wl.pairs.length} claim↔evidence pair(s) → ${rdir}/VERIFY.md & VERIFY.todo.json\n` +
+        `ultradoc: ${wl.pairs.length}${wl.total > wl.pairs.length ? ` of ${wl.total}` : ""} claim↔evidence pair(s)${wl.total > wl.pairs.length ? ` (capped; --max-verify ${wl.total} judges them all)` : ""} → ${rdir}/VERIFY.md & VERIFY.todo.json\n` +
           `  adjudicate each verdict, save as verdicts.json, then: ultradoc verify --apply verdicts.json --run ${rdir}\n`,
       );
       return;
