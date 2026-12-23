@@ -30034,7 +30034,7 @@ ${HELP}`);
 init_text();
 
 // src/types.ts
-var VERSION = "2.34.2";
+var VERSION = "2.34.3";
 var WEB_ENGINES = ["auto", "searxng", "ddg", "host", "firecrawl"];
 function normalizeWebEngine(engine) {
   return engine === "claude" ? "host" : engine;
