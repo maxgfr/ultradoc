@@ -2,7 +2,8 @@ import { ensureRepoClone, targetRepo } from "./clone.js";
 import { ensureIndex } from "./index/structural.js";
 import { resolveWorkspacePackage } from "./index/workspaces.js";
 import { runSources } from "./sources/registry.js";
-import { assertDossierDir, assignIds, claimRunDir, writeDossier } from "./dossier.js";
+import { assertDossierDir, assignIds, runsDir, writeDossier } from "./dossier.js";
+import { claimRunDir } from "./engine.js";
 import { buildDrillPlan, writeDrillPlan } from "./drill-plan.js";
 import type { AskOptions, RunContext, DossierMeta, EvidenceItem, SourceKind } from "./types.js";
 import type { DossierPaths } from "./dossier.js";
@@ -75,7 +76,7 @@ export async function runAsk(options: AskOptions): Promise<AskResult> {
     },
     fallbacks: results.flatMap((r) => r.fallbacks ?? []),
   };
-  const dir = options.out ?? claimRunDir(ctx.repoDir);
+  const dir = options.out ?? claimRunDir(runsDir(ctx.repoDir));
   const paths = writeDossier(dir, evidence, meta);
   // Persist the deterministic retrieval fan-out ({query-variant × drill-source}
   // cells) beside the dossier — the worklist `orchestrate` fans out to explorer

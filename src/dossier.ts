@@ -57,27 +57,12 @@ import { runId } from "./engine.js";
 // stable, commit-pinned data home as the index and OVERVIEW.md — so a repo's
 // dossiers and answers survive as a reusable markdown knowledge base instead of
 // scattering under ephemeral /tmp run ids.
-export function defaultRunDir(repoDir: string, d?: Date): string {
-  return join(indexDir(repoDir), "runs", runId(d));
+export function runsDir(repoDir: string): string {
+  return join(indexDir(repoDir), "runs");
 }
 
-/**
- * Create a run directory nobody else has. The id is a second, and two questions
- * asked within it used to write into one directory: only `mkdir` can tell which
- * process came first.
- */
-export function claimRunDir(repoDir: string, d?: Date): string {
-  const base = defaultRunDir(repoDir, d);
-  mkdirSync(join(indexDir(repoDir), "runs"), { recursive: true });
-  for (let n = 1; ; n++) {
-    const dir = n === 1 ? base : `${base}-${n}`;
-    try {
-      mkdirSync(dir);
-      return dir;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
-    }
-  }
+export function defaultRunDir(repoDir: string, d?: Date): string {
+  return join(runsDir(repoDir), runId(d));
 }
 
 /**
