@@ -186,6 +186,19 @@ describe("cache clean", () => {
     expect(r.stdout).toMatch(/left in place, not a clone made by ultradoc: .*photos/);
   });
 
+  it("removes from the shared folders only what ultradoc writes there", async () => {
+    const page = pageCacheFile(join(cache, "pages"), "https://docs.foo.dev/a", "native");
+    const ours = [page, page.replace(/\.v\d+-/, ".note$&"), join(cache, "pages", "HTTPS_docs_foo_dev_b.v2-firecrawl.txt")];
+    const theirs = [join(cache, "pages", "manual.v2-final.txt"), join(cache, "models", "model.json", "draft")];
+    for (const f of [...ours, ...theirs]) {
+      mkdirSync(join(f, ".."), { recursive: true });
+      writeFileSync(f, "x");
+    }
+    await cli("cache", "clean", "--all");
+    expect(ours.filter((f) => existsSync(f))).toEqual([]);
+    expect(theirs.filter((f) => !existsSync(f))).toEqual([]);
+  });
+
   it.each([["--repo", "org/demo"], ["--all"]])("%s leaves a checkout that holds unpublished files", async (...which) => {
     await ask("org/demo");
     const draft = join(clone(), "draft.md");
