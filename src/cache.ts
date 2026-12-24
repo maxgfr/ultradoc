@@ -109,7 +109,7 @@ export function cacheStatus(): CacheStatus {
   };
 }
 
-const withWork = (slug: string): string => `${slug} (it holds files, edits or commits of its own)`;
+const withWork = (slug: string): string => `${slug} (it holds files, edits or commits of its own, or git cannot tell)`;
 
 // Clear cached clones/indexes. `all` wipes every repo (keeps the root dir);
 // `repo` resolves one repo identifier to its slug and removes just that one.

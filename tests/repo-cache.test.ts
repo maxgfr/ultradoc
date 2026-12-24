@@ -198,6 +198,23 @@ describe("cache clean", () => {
     expect(existsSync(clone())).toBe(false);
   });
 
+  it.each([["--repo", "org/demo"], ["--all"]])("%s leaves a checkout that git cannot look at", async (...which) => {
+    await ask("org/demo");
+    const draft = join(clone(), "draft.md");
+    writeFileSync(draft, "unpublished\n");
+    const path = process.env.PATH;
+    process.env.PATH = join(root, "nothing-here");
+    const r = await cli("cache", "clean", ...which);
+    process.env.PATH = path;
+    expect(readFileSync(draft, "utf8")).toBe("unpublished\n");
+    expect(r.stdout).toContain("git cannot tell");
+    rmSync(draft);
+    // What a refresh without a network leaves behind.
+    writeFileSync(join(clone(), ".git", "FETCH_HEAD"), "");
+    await cli("cache", "clean", ...which);
+    expect(existsSync(clone())).toBe(false);
+  });
+
   it.each([["--repo", "org/demo"], ["--all"]])("%s leaves a checkout that holds unpushed commits", async (...which) => {
     await ask("org/demo");
     const git = (...args: string[]) => gitIn(clone(), ...args);
