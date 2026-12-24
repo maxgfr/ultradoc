@@ -332,6 +332,9 @@ function answerSignatureFor(dir: string, answerFile?: string): string | null {
   }
 }
 
+// A ledger is a file anyone can edit: a word that is no verdict judges nothing.
+export const isJudged = (v: Pick<Verdict, "verdict">): boolean => VALID_VERDICTS.includes(v.verdict);
+
 // Fold per-pair verdicts into a pass/fail. A claim FAILS if a cited evidence
 // item REFUTES it, or if every one of its fully-adjudicated cited items is
 // `unsupported` (nothing actually backs the claim). A pair still missing a
@@ -350,7 +353,7 @@ export function reduceVerdicts(verdicts: Verdict[]): VerifyResult {
   const failures: VerifyResult["failures"] = [];
   const unadjudicated: string[] = [];
   for (const [claimId, group] of byClaim) {
-    const adjudicated = group.filter((g) => !!g.verdict);
+    const adjudicated = group.filter(isJudged);
     if (adjudicated.length < group.length) unadjudicated.push(claimId);
     const refuted = adjudicated.find((g) => g.verdict === "refuted");
     const hasSupport = adjudicated.some((g) => g.verdict === "supported" || g.verdict === "partial");
@@ -365,7 +368,7 @@ export function reduceVerdicts(verdicts: Verdict[]): VerifyResult {
   return {
     ok: failures.length === 0 && unadjudicated.length === 0,
     pairs: verdicts.length,
-    adjudicated: verdicts.filter((v) => !!v.verdict).length,
+    adjudicated: verdicts.filter(isJudged).length,
     supported: counts.supported,
     partial: counts.partial,
     refuted: counts.refuted,

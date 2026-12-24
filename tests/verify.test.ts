@@ -303,6 +303,20 @@ describe("check --semantic composition", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  it("does not count a word that is no verdict, past the worklist's cap either", () => {
+    const dir = scratch();
+    const evidence: EvidenceItem[] = Array.from({ length: 41 }, (_, i) => ({ ...EVIDENCE[0]!, id: `E${i + 1}`, ref: `src/f${i + 1}.ts`, score: 100 - i }));
+    dossier(dir, evidence, `The client uses exponential backoff that doubles each attempt ${evidence.map((e) => `[${e.id}]`).join("")}.`);
+    runVerify(dir, { maxVerify: 41 });
+    applyVerdicts(dir, writeVerdicts(dir, {}));
+    expect(checkRun(dir, { semantic: true, strict: true }).ok).toBe(true);
+    const ledger = JSON.parse(readFileSync(join(dir, "VERIFY.json"), "utf8"));
+    ledger.verdicts.find((v: { evidenceId: string }) => v.evidenceId === "E41").verdict = "typo";
+    writeFileSync(join(dir, "VERIFY.json"), JSON.stringify(ledger));
+    expect(checkRun(dir, { semantic: true, strict: true }).errors.join(" ")).toContain("not fully adjudicated");
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   it("--allow-unverified downgrades a missing VERIFY.json to a warning", () => {
     const dir = scratch();
     dossier(dir, EVIDENCE, ANSWER);

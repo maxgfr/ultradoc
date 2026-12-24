@@ -20,7 +20,7 @@ import { readText } from "./walk.js";
 import type { CheckResult, DocPlan, DossierMeta, EvidenceItem, RevalidationFailure, RevalidationStats, VerifyResult } from "./types.js";
 // Import cycle with verify.ts (which reuses check's claim parsing) — safe: both
 // sides only call the other's functions at run time, never during module init.
-import { buildWorklist, pairKey, reduceVerdicts, VERIFY_MAX } from "./verify.js";
+import { buildWorklist, isJudged, pairKey, reduceVerdicts, VERIFY_MAX } from "./verify.js";
 
 // Re-exported so existing consumers (verify.ts, tests) keep one import site.
 export { type ClaimUnit, citationsIn, citedEvidenceIds, claimUnitsOf } from "./citations.js";
@@ -424,8 +424,7 @@ function applySemantic(
     return;
   }
   if (expectedPairs.length) {
-    const valid = ["supported", "partial", "refuted", "unsupported"];
-    const adjudicatedPairs = new Set(sem.verdicts.filter((v) => v && valid.includes(v.verdict)).map(pairKey));
+    const adjudicatedPairs = new Set(sem.verdicts.filter((v) => v && isJudged(v)).map(pairKey));
     const missing = expectedPairs.filter((p) => !adjudicatedPairs.has(p));
     if (missing.length) {
       unverified(
@@ -451,7 +450,7 @@ function applySemantic(
   // Pairs past the cap were never in the worklist, so no row above speaks for
   // them. Their absence has to be said: the gate judged a sample, which is not
   // enough for --strict.
-  const judged = new Set(currentVerdicts.filter((v) => v.verdict).map(pairKey));
+  const judged = new Set(currentVerdicts.filter(isJudged).map(pairKey));
   const unjudged = [...currentPairs.keys()].filter((p) => !judged.has(p)).length;
   if (unjudged > reduced.pairs - reduced.adjudicated) {
     result.semantic.beyondCap = unjudged;
