@@ -178,6 +178,15 @@ describe("external-docs cache TTL", () => {
     expect(second).toMatchObject({ text: first.text, extractor: "pdftotext" });
   });
 
+  it("asks a site once for a page several questions want at the same time", async () => {
+    repoDir = mkdtempSync(join(tmpdir(), "ud-extdocs-"));
+    const fetchMock = vi.fn(async () => new Response("<p>The guide body.</p>", { headers: { "content-type": "text/html" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const read = await Promise.all(Array.from({ length: 8 }, () => getDocText(repoDir, url)));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(new Set(read.map((r) => r.text)).size).toBe(1);
+  });
+
   it("falls back to the stale copy with a note when the refetch fails", async () => {
     seedCache("stale but usable");
     const old = Date.now() / 1000 - 200 * 3600;

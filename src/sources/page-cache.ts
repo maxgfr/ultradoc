@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:f
 import { join } from "node:path";
 import { cacheRoot, extdocsTtlMs } from "../config.js";
 import { DOC_EXTRACTORS, PDF_EXTRACTORS } from "../engine.js";
+import { shared } from "../util.js";
 import { type ExtractResult, fetchAndExtract } from "./fetch.js";
 import { EXTRACTOR_FIRECRAWL, EXTRACTOR_NATIVE, type FirecrawlOptions, firecrawlBase, probeFirecrawl } from "./firecrawl.js";
 
@@ -90,6 +91,13 @@ function storedPage(dir: string, url: string, planned: string): { file: string; 
 // served with a note rather than losing the page entirely.
 export async function cachedPageText(dir: string, url: string, opts: FirecrawlOptions = {}): Promise<ExtractResult> {
   const planned = await plannedExtractor(opts);
+  return shared(reading, pageCacheFile(dir, url, planned), () => readPage(dir, url, planned, opts));
+}
+
+// The sections of `doc` ask for the same page at the same time.
+const reading = new Map<string, Promise<ExtractResult>>();
+
+async function readPage(dir: string, url: string, planned: string, opts: FirecrawlOptions): Promise<ExtractResult> {
   let stored: ReturnType<typeof storedPage>;
   let cached: string | undefined;
   try {
