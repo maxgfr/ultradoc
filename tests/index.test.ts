@@ -97,6 +97,28 @@ describe("index caching", () => {
   });
 });
 
+describe("the index of a checkout being edited", () => {
+  it("is built again when a file changed under the same HEAD, and only then", async () => {
+    const repo = mkdtempSync(join(tmpdir(), "ultradoc-edit-"));
+    const { slug } = resolveRepo(repo);
+    const lineOf = (name: string) => ensureIndex(repo, slug).symbols.find((s) => s.name === name)?.line;
+    writeFileSync(join(repo, "a.ts"), "export function a(): void {}\n");
+    expect(lineOf("a")).toBe(1);
+    const built = ensureIndex(repo, slug).builtAt;
+    await new Promise((r) => setTimeout(r, 20));
+
+    writeFileSync(join(repo, "a.ts"), `${"\n".repeat(40)}export function a(): void {}\n`);
+    expect(lineOf("a")).toBe(41);
+    const again = ensureIndex(repo, slug).builtAt;
+    expect(again).not.toBe(built);
+    expect(ensureIndex(repo, slug).builtAt).toBe(again);
+
+    rmSync(join(repo, "a.ts"));
+    expect(lineOf("a")).toBeUndefined();
+    rmSync(repo, { recursive: true, force: true });
+  });
+});
+
 describe("code search (Tier 1)", () => {
   it("ranks the defining file first and returns located snippets", () => {
     const idx = buildIndex(FIXTURE, REF.slug);

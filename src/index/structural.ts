@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { StructuralIndex, CodeSymbol } from "../types.js";
 import { LIMITS } from "../config.js";
 import { writeFileAtomic } from "../util.js";
+import { walk } from "../walk.js";
 import { languageOf } from "../lang/registry.js";
 import { scanRepo, grammarKeysForExts, grammarReady } from "../vendor/codeindex-engine.mjs";
 import { publishScan, scanOptions } from "./scan.js";
@@ -100,6 +101,7 @@ function buildCallSites(
 // engine scan does the walk, the reads and the extraction in a single pass. No
 // LLM, no network. Persisted under <root>/.ultradoc/index.json for reuse.
 export function buildIndex(root: string, slug: string, opts: { maxFiles?: number; project?: string[] } = {}): StructuralIndex {
+  const builtAt = new Date(); // before the scan: a file written during it is newer than the index
   const scan = scanRepo(root, scanOptions(root, opts.maxFiles));
   // Hand the scan to whatever needs the full picture later in this process —
   // the symbol drill, the semantic tier, the module graph — so an `overview`
@@ -138,7 +140,7 @@ export function buildIndex(root: string, slug: string, opts: { maxFiles?: number
     slug,
     root,
     commit: headCommit(root),
-    builtAt: new Date().toISOString(),
+    builtAt: builtAt.toISOString(),
     fileCount: scan.files.length,
     languages,
     symbols,
@@ -191,13 +193,22 @@ export function loadIndex(root: string): StructuralIndex | undefined {
   }
 }
 
+// Whether a file of the tree was written, renamed, added or removed since the
+// index was built. ctime rather than mtime: a renamed file keeps its mtime.
+function treeChangedSince(root: string, index: StructuralIndex): boolean {
+  const built = Date.parse(index.builtAt);
+  const files = walk(root);
+  return files.length !== index.fileCount || files.some((f) => (statSync(f.abs, { throwIfNoEntry: false })?.ctimeMs ?? Infinity) > built);
+}
+
 // Return a usable index, building it once and reusing it thereafter (unless
 // `refresh`). The cached index lives inside the clone, so it is discarded
-// whenever the clone is refreshed.
+// whenever the clone is refreshed. A local checkout is edited between two
+// questions without its HEAD moving, so there the files are looked at too.
 export function ensureIndex(root: string, slug: string, opts: { refresh?: boolean; maxFiles?: number; project?: string[] } = {}): StructuralIndex {
   if (!opts.refresh) {
     const existing = loadIndex(root);
-    if (existing) return existing;
+    if (existing && !(slug.startsWith("local-") && treeChangedSince(root, existing))) return existing;
   }
   return buildIndex(root, slug, { maxFiles: opts.maxFiles, project: opts.project });
 }

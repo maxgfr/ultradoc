@@ -45532,7 +45532,7 @@ async function ensureRepoClone(ref2, opts = {}) {
 }
 
 // src/index/structural.ts
-import { existsSync as existsSync16, mkdirSync as mkdirSync10, readFileSync as readFileSync26 } from "fs";
+import { existsSync as existsSync16, mkdirSync as mkdirSync10, readFileSync as readFileSync26, statSync as statSync16 } from "fs";
 import { join as join40 } from "path";
 
 // src/util.ts
@@ -45546,6 +45546,21 @@ function looksLikeTestFile(rel2) {
   if (/(^|\/)(tests?|__tests__|specs?|fixtures?|examples?|benchmarks?|e2e)\//i.test(rel2)) return true;
   const base3 = (rel2.split("/").pop() ?? "").toLowerCase();
   return /[._-](test|spec)(-d)?\.\w+$/.test(base3) || /^(test|conftest)[_.]/.test(base3);
+}
+
+// src/walk.ts
+function walkDetailed(root, opts = {}) {
+  const res = walk(root, {
+    maxFileBytes: opts.maxFileBytes ?? LIMITS.maxFileBytes,
+    maxFiles: opts.maxFiles ?? LIMITS.maxFiles
+  });
+  return {
+    files: res.files.filter((f) => f.rel !== ".ultradoc" && !f.rel.startsWith(".ultradoc/")),
+    truncated: res.capped
+  };
+}
+function walk2(root, opts = {}) {
+  return walkDetailed(root, opts).files;
 }
 
 // src/lang/registry.ts
@@ -45578,23 +45593,6 @@ function repoScan(root) {
 
 // src/sources/doc-discovery.ts
 import { join as join39 } from "path";
-
-// src/walk.ts
-function walkDetailed(root, opts = {}) {
-  const res = walk(root, {
-    maxFileBytes: opts.maxFileBytes ?? LIMITS.maxFileBytes,
-    maxFiles: opts.maxFiles ?? LIMITS.maxFiles
-  });
-  return {
-    files: res.files.filter((f) => f.rel !== ".ultradoc" && !f.rel.startsWith(".ultradoc/")),
-    truncated: res.capped
-  };
-}
-function walk2(root, opts = {}) {
-  return walkDetailed(root, opts).files;
-}
-
-// src/sources/doc-discovery.ts
 var DOC_DIR2 = /(^|\/)(docs?|documentation|website|guides?|book|manual|handbook|reference)$/i;
 function discoverDocsRoot(docFiles) {
   const counts = /* @__PURE__ */ new Map();
@@ -45762,6 +45760,7 @@ function buildCallSites(files, declared) {
   return { callSites, capHits };
 }
 function buildIndex(root, slug, opts = {}) {
+  const builtAt = /* @__PURE__ */ new Date();
   const scan3 = scanRepo(root, scanOptions2(root, opts.maxFiles));
   if (!scan3.capped && opts.maxFiles === void 0) publishScan(root, scan3);
   const languages = {};
@@ -45789,7 +45788,7 @@ function buildIndex(root, slug, opts = {}) {
     slug,
     root,
     commit: headCommit2(root),
-    builtAt: (/* @__PURE__ */ new Date()).toISOString(),
+    builtAt: builtAt.toISOString(),
     fileCount: scan3.files.length,
     languages,
     symbols,
@@ -45835,10 +45834,15 @@ function loadIndex(root) {
     return void 0;
   }
 }
+function treeChangedSince(root, index) {
+  const built = Date.parse(index.builtAt);
+  const files = walk2(root);
+  return files.length !== index.fileCount || files.some((f) => (statSync16(f.abs, { throwIfNoEntry: false })?.ctimeMs ?? Infinity) > built);
+}
 function ensureIndex(root, slug, opts = {}) {
   if (!opts.refresh) {
     const existing = loadIndex(root);
-    if (existing) return existing;
+    if (existing && !(slug.startsWith("local-") && treeChangedSince(root, existing))) return existing;
   }
   return buildIndex(root, slug, { maxFiles: opts.maxFiles, project: opts.project });
 }
@@ -46046,7 +46050,7 @@ function holding(lock, task) {
 }
 
 // src/index/search.ts
-import { statSync as statSync16 } from "fs";
+import { statSync as statSync17 } from "fs";
 import { join as join43 } from "path";
 
 // src/index/bm25.ts
@@ -46546,7 +46550,7 @@ function searchCode(root, ref2, index, question, perSource, scope) {
   const candidates2 = [...files].filter((rel2) => lexical.has(rel2)).map((rel2) => {
     let len = 1e3;
     try {
-      len = Math.max(1, statSync16(join43(root, rel2)).size / 5);
+      len = Math.max(1, statSync17(join43(root, rel2)).size / 5);
     } catch {
     }
     return { key: rel2, tf: lexical.get(rel2).kwCounts, len };
@@ -47104,7 +47108,7 @@ import { join as join48 } from "path";
 
 // src/sources/page-cache.ts
 import { createHash as createHash8 } from "crypto";
-import { existsSync as existsSync21, mkdirSync as mkdirSync15, readFileSync as readFileSync30, statSync as statSync17, writeFileSync as writeFileSync12 } from "fs";
+import { existsSync as existsSync21, mkdirSync as mkdirSync15, readFileSync as readFileSync30, statSync as statSync18, writeFileSync as writeFileSync12 } from "fs";
 import { join as join47 } from "path";
 
 // src/sources/firecrawl.ts
@@ -47135,7 +47139,7 @@ async function cachedPageText(dir, url, opts = {}) {
   try {
     if (existsSync21(file)) {
       cached = readFileSync30(file, "utf8");
-      fresh2 = Date.now() - statSync17(file).mtimeMs < extdocsTtlMs();
+      fresh2 = Date.now() - statSync18(file).mtimeMs < extdocsTtlMs();
     }
   } catch {
   }
@@ -48596,7 +48600,7 @@ async function runDoc(options, opts = {}) {
 
 // src/check.ts
 import { createHash as createHash10 } from "crypto";
-import { existsSync as existsSync26, readFileSync as readFileSync35, statSync as statSync18 } from "fs";
+import { existsSync as existsSync26, readFileSync as readFileSync35, statSync as statSync19 } from "fs";
 import { basename as basename11, dirname as dirname14, join as join54, resolve as resolvePath, sep as sep11 } from "path";
 
 // src/citations.ts
@@ -49491,7 +49495,7 @@ function checkRun(dir, opts = {}) {
   }
   if (pin.staleWarning) warnings.push(pin.staleWarning);
   if (pin.error) errors.push(pin.error);
-  if (opts.answerText === void 0 && pin.meta && statSync18(answerPath).mtimeMs < Date.parse(pin.meta.builtAt)) {
+  if (opts.answerText === void 0 && pin.meta && statSync19(answerPath).mtimeMs < Date.parse(pin.meta.builtAt)) {
     warnings.push(
       `${basename11(answerPath)} is older than the evidence beside it: its [E#] ids may name other excerpts than the ones it was written from. Read it again against EVIDENCE.md.`
     );
@@ -49777,7 +49781,7 @@ function traceEvidence(ctx, name2, asked = {}) {
 }
 
 // src/cache.ts
-import { existsSync as existsSync27, readdirSync as readdirSync8, rmdirSync as rmdirSync5, rmSync as rmSync10, statSync as statSync19 } from "fs";
+import { existsSync as existsSync27, readdirSync as readdirSync8, rmdirSync as rmdirSync5, rmSync as rmSync10, statSync as statSync20 } from "fs";
 import { join as join56 } from "path";
 var STAGING_DIR = ".partial";
 var OWN_FILES = { [PAGES_DIR]: /\.v\d+-[a-z]+\.txt$/, [MODELS_DIR]: /^model\.json$/ };
@@ -49793,7 +49797,7 @@ function dirSize(dir) {
     const p = join56(dir, name2);
     let st;
     try {
-      st = statSync19(p);
+      st = statSync20(p);
     } catch {
       continue;
     }
@@ -49810,7 +49814,7 @@ function cacheStatus() {
   try {
     slugs = readdirSync8(root).filter((n) => {
       try {
-        return statSync19(join56(root, n)).isDirectory();
+        return statSync20(join56(root, n)).isDirectory();
       } catch {
         return false;
       }
@@ -50110,7 +50114,7 @@ function emitOrchestration(runDir2, engineAbs, opts = {}) {
 }
 
 // src/mcp/handlers.ts
-import { existsSync as existsSync28, readFileSync as readFileSync36, realpathSync as realpathSync11, statSync as statSync20 } from "fs";
+import { existsSync as existsSync28, readFileSync as readFileSync36, realpathSync as realpathSync11, statSync as statSync21 } from "fs";
 import { isAbsolute as isAbsolute12, resolve as resolve14, sep as sep12 } from "path";
 
 // src/repo-lock.ts
@@ -50389,7 +50393,7 @@ async function handleRead(args2, defaults) {
   }
   let stat2;
   try {
-    stat2 = statSync20(real);
+    stat2 = statSync21(real);
   } catch {
     throw new ToolError(`No such file in ${ctx.repoRef.raw}: ${rel2}`);
   }
