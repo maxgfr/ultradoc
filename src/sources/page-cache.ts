@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cacheRoot, extdocsTtlMs } from "../config.js";
+import { DOC_EXTRACTORS, PDF_EXTRACTORS } from "../engine.js";
 import { type ExtractResult, fetchAndExtract } from "./fetch.js";
 import { EXTRACTOR_FIRECRAWL, EXTRACTOR_NATIVE, type FirecrawlOptions, firecrawlBase, probeFirecrawl } from "./firecrawl.js";
 
@@ -66,6 +67,21 @@ export async function plannedExtractor(opts: FirecrawlOptions = {}): Promise<str
   return (await probeFirecrawl(base)) ? EXTRACTOR_FIRECRAWL : EXTRACTOR_NATIVE;
 }
 
+// A PDF or an office file is read by a tool of its own, whichever extractor the
+// run planned for pages. Its text is filed under that tool's name.
+const DOCUMENT_READERS = [...new Set<string>([...PDF_EXTRACTORS, ...DOC_EXTRACTORS])].filter((id) => id !== EXTRACTOR_FIRECRAWL && id !== EXTRACTOR_NATIVE);
+
+/** The latest copy of `url` this run can use, whatever its age. */
+function storedPage(dir: string, url: string, planned: string): { file: string; extractor: string; at: number } | undefined {
+  return [planned, ...DOCUMENT_READERS]
+    .map((extractor) => {
+      const file = pageCacheFile(dir, url, extractor);
+      return { file, extractor, at: statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0 };
+    })
+    .filter((copy) => copy.at)
+    .sort((a, b) => b.at - a.at)[0];
+}
+
 // Fetch `url` through the cache in `dir`. A fresh entry for the extractor this
 // run would use is served as-is; otherwise the page is refetched and stored
 // under the extractor that ACTUALLY produced the text (a Firecrawl attempt that
@@ -74,27 +90,25 @@ export async function plannedExtractor(opts: FirecrawlOptions = {}): Promise<str
 // served with a note rather than losing the page entirely.
 export async function cachedPageText(dir: string, url: string, opts: FirecrawlOptions = {}): Promise<ExtractResult> {
   const planned = await plannedExtractor(opts);
-  const file = pageCacheFile(dir, url, planned);
+  let stored: ReturnType<typeof storedPage>;
   let cached: string | undefined;
-  let fresh = false;
   try {
-    if (existsSync(file)) {
-      cached = readFileSync(file, "utf8");
-      fresh = Date.now() - statSync(file).mtimeMs < extdocsTtlMs();
-    }
+    stored = storedPage(dir, url, planned);
+    if (stored) cached = readFileSync(stored.file, "utf8");
   } catch {
     /* fall through to a live fetch */
   }
-  const about = cached === undefined ? undefined : storedNote(file);
-  if (cached !== undefined && fresh) return { text: cached, extractor: asExtractor(planned), finalUrl: url, status: 200, ...(about ? { note: about } : {}) };
+  const extractor = asExtractor(stored?.extractor ?? planned);
+  const fresh = !!stored && Date.now() - stored.at < extdocsTtlMs();
+  const about = stored && cached !== undefined ? storedNote(stored.file) : undefined;
+  if (cached !== undefined && fresh) return { text: cached, extractor, finalUrl: url, status: 200, ...(about ? { note: about } : {}) };
 
   const res = await fetchAndExtract(url, opts);
   if (res.text) {
     // The engine reports the built-in reader as an ABSENT extractor rather than
     // the string "native", and this value is part of the cache FILENAME — so it
     // is normalised here, at the one place that turns it into a path.
-    const actual = res.extractor ?? EXTRACTOR_NATIVE;
-    const out = actual === planned ? file : pageCacheFile(dir, url, actual);
+    const out = pageCacheFile(dir, url, res.extractor ?? EXTRACTOR_NATIVE);
     try {
       mkdirSync(dir, { recursive: true });
       writeFileSync(out, res.text);
@@ -108,7 +122,7 @@ export async function cachedPageText(dir: string, url: string, opts: FirecrawlOp
   // Refetch failed — fall back to the stale copy rather than dropping the page.
   if (cached !== undefined) {
     const note = [`served a stale cached copy of ${url} (refetch failed)`, about].filter(Boolean).join(". ");
-    return { text: cached, extractor: asExtractor(planned), finalUrl: url, status: 200, note };
+    return { text: cached, extractor, finalUrl: url, status: 200, note };
   }
   return res;
 }

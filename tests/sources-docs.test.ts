@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { stubCommand } from "./helpers/cli.js";
 import { docsSource, getDocText } from "../src/sources/docs.js";
 import { pageCacheFile } from "../src/sources/page-cache.js";
 import { htmlToText, nearestHeading, excerptsFromText } from "../src/sources/fetch.js";
@@ -145,6 +146,22 @@ describe("external-docs cache TTL", () => {
     const second = await getDocText(repoDir, url);
     expect(fetchMock).toHaveBeenCalledTimes(calls);
     expect(second).toMatchObject({ text: first.text, note: first.note });
+  });
+
+  it("serves the cached text of a PDF, whichever tool read it", async () => {
+    repoDir = mkdtempSync(join(tmpdir(), "ud-extdocs-"));
+    const path = process.env.PATH;
+    stubCommand(join(repoDir, "bin"), "pdftotext", `echo "${"The client retries every idempotent request twice. ".repeat(12)}"`);
+    vi.stubEnv("ULTRADOC_PDF_ENGINE", "pdftotext");
+    const fetchMock = vi.fn(async () => new Response("%PDF-1.4\n", { headers: { "content-type": "application/pdf" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const first = await getDocText(repoDir, `${url}.pdf`);
+    const second = await getDocText(repoDir, `${url}.pdf`);
+    vi.unstubAllEnvs();
+    process.env.PATH = path;
+    expect(first).toMatchObject({ extractor: "pdftotext" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(second).toMatchObject({ text: first.text, extractor: "pdftotext" });
   });
 
   it("falls back to the stale copy with a note when the refetch fails", async () => {
