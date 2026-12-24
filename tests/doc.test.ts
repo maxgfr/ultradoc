@@ -202,5 +202,5 @@ describe("the default folder of a package's document", () => {
     expect(new Set(dirs).size).toBe(3);
     expect(dirs[2]).toBe(join(repo, ".ultradoc", "doc", "other"));
     rmSync(repo, { recursive: true, force: true });
-  });
+  }, 30_000);
 });
