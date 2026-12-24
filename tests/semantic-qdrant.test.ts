@@ -39,6 +39,7 @@ describe("docker tier", () => {
     const base = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
     vi.stubEnv("ULTRADOC_QDRANT", base);
     vi.stubEnv("ULTRADOC_OLLAMA", base);
+    vi.stubEnv("GIT_CONFIG_GLOBAL", "/dev/null");
     vi.resetModules(); // both are read when the module loads
     ask = await import("../src/ask.js");
     check = await import("../src/check.js");
@@ -62,10 +63,10 @@ describe("docker tier", () => {
     refresh: false,
     out,
   });
-  const repoWith = (name: string, code: string): string => {
+  const repoWith = (name: string, code: string, file = "a.ts"): string => {
     const dir = join(root, name);
     execFileSync("git", ["init", "-q", dir]);
-    writeFileSync(join(dir, "a.ts"), code);
+    writeFileSync(join(dir, file), code);
     execFileSync("git", ["-C", dir, "add", "."]);
     execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]);
     return dir;
@@ -79,5 +80,17 @@ describe("docker tier", () => {
     expect(res.evidence.some((e) => e.meta?.semantic)).toBe(true);
     writeFileSync(join(out, "ANSWER.md"), "It waits a rather long while before it goes on [E1].\n");
     expect(check.checkRun(out).errors).toEqual([]);
+  });
+
+  it("keeps the trees of one repository apart", async () => {
+    const first = repoWith("one/lib", "export function firstWay() {\n  return 1;\n}\n");
+    const second = repoWith("two/lib", "export function secondWay() {\n  return 2;\n}\n", "b.ts");
+    const titles = async (dir: string) => {
+      const { evidence } = await ask.runAsk(options(dir, join(root, "apart-out")));
+      return evidence.filter((e) => e.meta?.semantic).map((e) => e.snippet);
+    };
+    await titles(first);
+    await titles(second);
+    expect((await titles(first)).join("\n")).toContain("firstWay");
   });
 });

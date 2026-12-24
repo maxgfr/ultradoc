@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import type { RunContext, EvidenceItem } from "../../types.js";
@@ -115,8 +116,10 @@ async function embedOneChunk(text: string): Promise<number[] | null> {
   return v && v.length ? v : null;
 }
 
-function collectionName(slug: string): string {
-  return "ultradoc_" + slug.replace(/[^a-z0-9_]/gi, "_").slice(0, 60);
+// One collection per working tree, not per slug: two branches of a repository
+// share a slug, and so do names that are the same once folded or cut.
+function collectionName(slug: string, repoDir: string): string {
+  return `ultradoc_${slug.replace(/[^a-z0-9_]/gi, "_").slice(0, 60)}_${createHash("sha256").update(repoDir).digest("hex").slice(0, 12)}`;
 }
 
 function markerPath(repoDir: string): string {
@@ -132,13 +135,15 @@ async function collectionExists(name: string): Promise<boolean> {
 // commit: chunk code (at symbol boundaries) + docs, embed the chunks in
 // parallel, upsert into Qdrant. Returns notes when the index is partial.
 async function buildIfNeeded(ctx: RunContext): Promise<{ name: string; notes: string[] } | { error: string }> {
-  const name = collectionName(ctx.repoRef.slug);
+  const name = collectionName(ctx.repoRef.slug, ctx.repoDir);
   const marker = markerPath(ctx.repoDir);
   const commit = ctx.index.commit ?? "HEAD";
 
+  let earlier: string | undefined;
   if (existsSync(marker)) {
     try {
       const m = JSON.parse(readFileSync(marker, "utf8"));
+      if (typeof m.collection === "string" && m.collection.startsWith("ultradoc_") && m.collection !== name) earlier = m.collection;
       if (m.collection === name && m.commit === commit && (await collectionExists(name))) {
         return { name, notes: [] };
       }
@@ -187,6 +192,7 @@ async function buildIfNeeded(ctx: RunContext): Promise<{ name: string; notes: st
   // the collection is gone. Delete any existing collection first so a rebuild
   // with fewer chunks can't leave stale points behind or mix commits.
   await httpJson("DELETE", `${QDRANT}/collections/${name}`);
+  if (earlier) await httpJson("DELETE", `${QDRANT}/collections/${encodeURIComponent(earlier)}`);
   const create = await httpJson("PUT", `${QDRANT}/collections/${name}`, {
     vectors: { size: dim, distance: "Cosine" },
   });
