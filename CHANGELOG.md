@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented here, generated automatically from the [Conventional Commits](https://www.conventionalcommits.org/) by [semantic-release](https://github.com/semantic-release/semantic-release).
 
+## [2.34.5](https://github.com/maxgfr/ultradoc/compare/v2.34.4...v2.34.5) (2026-12-24)
+
+
+### Bug Fixes
+
+* **ask:** refuse an output folder whose plan or diagram is not ours ([0957c87](https://github.com/maxgfr/ultradoc/commit/0957c8700d025350f5279e53e361b9a46d182358))
+* **cache:** clean the unfinished clones only, not what sits beside them ([d458a24](https://github.com/maxgfr/ultradoc/commit/d458a244061a7dfc84959dadacb374d186845f64))
+* **cache:** leave a checkout that holds unpublished files when cleaning ([6a6b7cb](https://github.com/maxgfr/ultradoc/commit/6a6b7cb18f795d983651bcd1d329fcd3f91f2b2a))
+* **check:** read a UTF-16 file as retrieval read it ([20b1ca3](https://github.com/maxgfr/ultradoc/commit/20b1ca38c7d37c3e06b9ef4a6e95e2823a6efb2e))
+* **code:** search for hasOwnProperty and constructor like any other name ([49c3ebf](https://github.com/maxgfr/ultradoc/commit/49c3ebf8f6da3a3f61685170914a02d0726c6644))
+* **doc:** give each package its own folder when two names read alike ([2f00d4d](https://github.com/maxgfr/ultradoc/commit/2f00d4db9db8d2726381c3deda40ef0aeea0ed3c))
+* **doc:** read the manifest of the repository, not the last one of its folders ([a17a6bf](https://github.com/maxgfr/ultradoc/commit/a17a6bf55425453ab9518431c1e58cdc21fb4409))
+* **docs:** leave the title of a README link out of the documentation URL ([8d998e1](https://github.com/maxgfr/ultradoc/commit/8d998e1f21dc026d364cd4b0ac8946913ee1d3ee))
+* **engine:** update shared engines and maintenance tool ([967a948](https://github.com/maxgfr/ultradoc/commit/967a948cc5ebe688fa78e75b04bfdf1039025106))
+* **index:** index a local checkout again when its files changed ([1ad5499](https://github.com/maxgfr/ultradoc/commit/1ad5499bba79fec716884303b5550919da3b277d))
+* **releases:** name a prerelease by its whole version ([595c233](https://github.com/maxgfr/ultradoc/commit/595c2337d62d12d190a6b811d102df254982c9db))
+* **run:** refuse a drill of another folder spelled like the one of the run ([c325ab9](https://github.com/maxgfr/ultradoc/commit/c325ab93f767f921606c82cea47fdb1752e80465))
+* **symbol:** spend the budget of definitions inside the package asked for ([2620c16](https://github.com/maxgfr/ultradoc/commit/2620c1662f5cbb7b39fa0755e2d9c5890fb04be5))
+* **verify:** ask for a new verdict when the spaces of a literal changed ([a67494e](https://github.com/maxgfr/ultradoc/commit/a67494e88a62bcdef8a7674e8987f5a204937a81))
+* **web:** keep what a fetch said about a page with its cached copy ([8d3c779](https://github.com/maxgfr/ultradoc/commit/8d3c779aade2c79cf79cbe2cd9358d3ec2e22684))
+
 ## [2.34.4](https://github.com/maxgfr/ultradoc/compare/v2.34.3...v2.34.4) (2026-12-23)
 
 
