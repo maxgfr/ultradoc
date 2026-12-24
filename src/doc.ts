@@ -282,7 +282,10 @@ export async function runDoc(options: AskOptions, opts: { sourcesOverride?: Sour
   let modules: RankedModule[] = [];
   try {
     graph = repoGraph(ctx.repoDir);
-    modules = graph.modules(LIMITS.docModules);
+    const within = ctx.scopeDir;
+    modules = within
+      ? graph.modules(Number.POSITIVE_INFINITY).filter((m) => m.path === within || m.path.startsWith(`${within}/`))
+      : graph.modules(LIMITS.docModules);
   } catch {
     /* outline falls back to the fixed sections */
   }

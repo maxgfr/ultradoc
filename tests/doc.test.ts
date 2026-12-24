@@ -184,6 +184,21 @@ describe("runDoc (offline integration)", () => {
   });
 });
 
+describe("the document of one package", () => {
+  it("plans no section for the code of another one", async () => {
+    const repo = mkdtempSync(join(tmpdir(), "ud-docpkg-"));
+    writeFileSync(join(repo, "package.json"), JSON.stringify({ name: "root", private: true, workspaces: ["packages/*"] }));
+    for (const name of ["api", "api-tools"]) {
+      mkdirSync(join(repo, "packages", name, "src"), { recursive: true });
+      writeFileSync(join(repo, "packages", name, "package.json"), JSON.stringify({ name }));
+      writeFileSync(join(repo, "packages", name, "src", "index.ts"), `export function run${name.length}() {\n  return 1;\n}\n`);
+    }
+    const { plan } = await runDoc({ ...baseOpts(""), repo, out: undefined, pkg: "api" });
+    expect(plan.sections.map((s) => s.title).filter((t) => t.startsWith("Subsystem"))).toEqual(["Subsystem: packages/api/src"]);
+    rmSync(repo, { recursive: true, force: true });
+  }, 30_000);
+});
+
 describe("the default folder of a package's document", () => {
   it("is not shared by two names that differ by their punctuation", async () => {
     const repo = mkdtempSync(join(tmpdir(), "ud-docdir-"));
