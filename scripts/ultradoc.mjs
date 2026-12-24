@@ -48394,7 +48394,8 @@ function topExportedSymbols(index, prefix, n) {
   return names;
 }
 function detectProjectTraits(repoDir, index) {
-  const bases = new Map(index.configFiles.map((f) => [f.split("/").pop().toLowerCase(), f]));
+  const depth = (f) => f.split("/").length;
+  const bases = new Map([...index.configFiles].sort((a, b) => depth(b) - depth(a)).map((f) => [f.split("/").pop().toLowerCase(), f]));
   const readCfg = (base3) => {
     const rel2 = bases.get(base3);
     return rel2 ? readText(join52(repoDir, rel2)) : "";

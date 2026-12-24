@@ -61,7 +61,10 @@ export interface ProjectTraits {
 }
 
 export function detectProjectTraits(repoDir: string, index: StructuralIndex): ProjectTraits {
-  const bases = new Map(index.configFiles.map((f) => [f.split("/").pop()!.toLowerCase(), f]));
+  // The repository's own manifest, not the one of an example or a website below
+  // it: of two files with one name, the one nearest the root is kept.
+  const depth = (f: string) => f.split("/").length;
+  const bases = new Map([...index.configFiles].sort((a, b) => depth(b) - depth(a)).map((f) => [f.split("/").pop()!.toLowerCase(), f]));
   const readCfg = (base: string): string => {
     const rel = bases.get(base);
     return rel ? readText(join(repoDir, rel)) : "";

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { mkdtempSync, existsSync, writeFileSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, existsSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runDoc, buildOutline, detectProjectTraits, DEFAULT_DOC_SOURCES } from "../src/doc.js";
@@ -40,6 +40,17 @@ describe("detectProjectTraits + adaptive outline", () => {
     const titles = buildOutline(index, "sample-lib", undefined, traits).map((s) => s.title);
     expect(titles).toContain("Public API");
     expect(titles).not.toContain("Commands");
+  });
+});
+
+describe("detectProjectTraits with a manifest below the root", () => {
+  it("reads the command of the repository, not the manifest of its website", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ud-traits-"));
+    mkdirSync(join(dir, "website"));
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "tool", bin: "cli.js" }));
+    writeFileSync(join(dir, "website", "package.json"), JSON.stringify({ name: "site" }));
+    expect(detectProjectTraits(dir, buildIndex(dir, "tool")).isCli).toBe(true);
+    rmSync(dir, { recursive: true, force: true });
   });
 });
 
