@@ -48208,6 +48208,7 @@ async function runSingleSource(options, kind) {
 }
 
 // src/doc.ts
+import { createHash as createHash9 } from "crypto";
 import { writeFileSync as writeFileSync14 } from "fs";
 import { basename as basename10, join as join52 } from "path";
 
@@ -48540,9 +48541,12 @@ function renderDocTodo(plan, evidence) {
   }
   return out2.join("\n");
 }
-function defaultDocDir(repoDir, scopePkg) {
+function defaultDocDir(repoDir, scopePkg, packages = []) {
   const base3 = join52(indexDir(repoDir), "doc");
-  return scopePkg ? join52(base3, slugify2(scopePkg.name)) : base3;
+  if (!scopePkg) return base3;
+  const slug = slugify2(scopePkg.name);
+  const shared = packages.some((p) => p.name !== scopePkg.name && slugify2(p.name) === slug);
+  return join52(base3, shared ? `${slug}-${createHash9("sha256").update(scopePkg.name).digest("hex").slice(0, 8)}` : slug);
 }
 async function runDoc(options, opts = {}) {
   if (options.out) assertDossierDir(options.out, "doc");
@@ -48600,7 +48604,7 @@ async function runDoc(options, opts = {}) {
     builtAt: plan.builtAt,
     notes: [.../* @__PURE__ */ new Set([...docNotes, ...perSection.flatMap((p) => p.notes)])]
   };
-  const dir = options.out ?? defaultDocDir(ctx.repoDir, ctx.scopePkg);
+  const dir = options.out ?? defaultDocDir(ctx.repoDir, ctx.scopePkg, ctx.index.packages);
   const { evidenceJson, evidenceMd, metaJson } = writeDossier(dir, evidence, meta);
   const planJson = join52(dir, "DOC.plan.json");
   const todoMd = join52(dir, "DOC.todo.md");
@@ -48624,7 +48628,7 @@ async function runDoc(options, opts = {}) {
 }
 
 // src/check.ts
-import { createHash as createHash10 } from "crypto";
+import { createHash as createHash11 } from "crypto";
 import { existsSync as existsSync26, readFileSync as readFileSync35, statSync as statSync19 } from "fs";
 import { basename as basename11, dirname as dirname14, join as join54, resolve as resolvePath, sep as sep11 } from "path";
 
@@ -48816,14 +48820,14 @@ function claimCoverage(text, _evidence) {
 }
 
 // src/verify.ts
-import { createHash as createHash9 } from "crypto";
+import { createHash as createHash10 } from "crypto";
 import { existsSync as existsSync25, readFileSync as readFileSync34 } from "fs";
 import { join as join53 } from "path";
 var VERIFY_MAX = LIMITS.verifyPairs;
 var VALID_VERDICTS = ["supported", "partial", "refuted", "unsupported"];
 function pairSig(p) {
   const about = [claimWords(p.claim), p.evidenceId, p.ref, p.digest];
-  return createHash9("sha256").update(JSON.stringify(about)).digest("hex").slice(0, 16);
+  return createHash10("sha256").update(JSON.stringify(about)).digest("hex").slice(0, 16);
 }
 var pairKey = (p) => `${p.claimId}/${p.evidenceId}`;
 function claimStrings(text) {
@@ -49303,7 +49307,7 @@ function answerClaimSignature(answer, evidence) {
       parts2.push(`${claimWords(part)}::${[...new Set(ids)].sort().join(",")}`);
     }
   }
-  return createHash10("sha256").update(parts2.join("\n")).digest("hex").slice(0, 32);
+  return createHash11("sha256").update(parts2.join("\n")).digest("hex").slice(0, 32);
 }
 function applySemantic(dir, result, answer, evidence, { allowUnverified = false, strict = false }) {
   const p = join54(dir, "VERIFY.json");

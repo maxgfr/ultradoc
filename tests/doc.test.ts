@@ -183,3 +183,24 @@ describe("runDoc (offline integration)", () => {
     rmSync(out, { recursive: true, force: true });
   });
 });
+
+describe("the default folder of a package's document", () => {
+  it("is not shared by two names that differ by their punctuation", async () => {
+    const repo = mkdtempSync(join(tmpdir(), "ud-docdir-"));
+    writeFileSync(join(repo, "package.json"), JSON.stringify({ name: "root", private: true, workspaces: ["packages/*"] }));
+    for (const [at, name] of [
+      ["a", "@team/lib"],
+      ["b", "team-lib"],
+      ["c", "other"],
+    ] as const) {
+      mkdirSync(join(repo, "packages", at), { recursive: true });
+      writeFileSync(join(repo, "packages", at, "package.json"), JSON.stringify({ name }));
+      writeFileSync(join(repo, "packages", at, "i.ts"), `export const ${at} = 1;\n`);
+    }
+    const doc = async (pkg: string) => (await runDoc({ ...baseOpts(""), repo, out: undefined, pkg })).dir;
+    const dirs = [await doc("@team/lib"), await doc("team-lib"), await doc("other")];
+    expect(new Set(dirs).size).toBe(3);
+    expect(dirs[2]).toBe(join(repo, ".ultradoc", "doc", "other"));
+    rmSync(repo, { recursive: true, force: true });
+  });
+});

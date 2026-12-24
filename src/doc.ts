@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { buildContext } from "./ask.js";
@@ -256,10 +257,15 @@ export interface DocResult {
 }
 
 // Default location for a doc run: beside the clone under .ultradoc/doc/, scoped
-// by package so per-package docs don't collide.
-export function defaultDocDir(repoDir: string, scopePkg?: WorkspacePackage): string {
+// by package so per-package docs don't collide: a name that reads like another
+// one of `packages` once written as a folder (`@team/lib`, `team-lib`) carries
+// its hash.
+export function defaultDocDir(repoDir: string, scopePkg?: WorkspacePackage, packages: WorkspacePackage[] = []): string {
   const base = join(indexDir(repoDir), "doc");
-  return scopePkg ? join(base, slugify(scopePkg.name)) : base;
+  if (!scopePkg) return base;
+  const slug = slugify(scopePkg.name);
+  const shared = packages.some((p) => p.name !== scopePkg.name && slugify(p.name) === slug);
+  return join(base, shared ? `${slug}-${createHash("sha256").update(scopePkg.name).digest("hex").slice(0, 8)}` : slug);
 }
 
 // Run the full doc scaffold: clone+index once, retrieve a dossier per outline
@@ -333,7 +339,7 @@ export async function runDoc(options: AskOptions, opts: { sourcesOverride?: Sour
     notes: [...new Set([...docNotes, ...perSection.flatMap((p) => p.notes)])],
   };
 
-  const dir = options.out ?? defaultDocDir(ctx.repoDir, ctx.scopePkg);
+  const dir = options.out ?? defaultDocDir(ctx.repoDir, ctx.scopePkg, ctx.index.packages);
   const { evidenceJson, evidenceMd, metaJson } = writeDossier(dir, evidence, meta);
   const planJson = join(dir, "DOC.plan.json");
   const todoMd = join(dir, "DOC.todo.md");
