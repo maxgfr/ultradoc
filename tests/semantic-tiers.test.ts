@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { buildContext } from "../src/ask.js";
@@ -66,6 +68,24 @@ describe("semantic tier cascade", () => {
       const res = await semanticSearch(await contextFor(LIB, { semanticTier: tier }));
       expect(res.available).toBe(false);
     }
+  });
+
+  it("keeps the lexical results when a backend that answered its probe fails on the work", async () => {
+    const srv = createServer((q, r) => {
+      r.statusCode = q.method === "POST" ? 500 : 200;
+      r.end("{}");
+    });
+    await new Promise<void>((ok) => srv.listen(0, "127.0.0.1", ok));
+    process.env.CODEINDEX_EMBED_ENDPOINT = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+    const dir = mkdtempSync(join(tmpdir(), "ud-down-"));
+    writeFileSync(join(dir, "a.ts"), "export function computeDelay() {\n  return 1;\n}\n");
+    for (const semanticTier of ["endpoint", "auto"] as SemanticTier[]) {
+      const res = await codeSource(await contextFor(dir, { question: "computeDelay", semanticTier }));
+      expect(res.items.map((i) => i.ref)).toContain("a.ts");
+      expect(res.notes.join(" ")).toContain("the endpoint tier failed");
+    }
+    srv.close();
+    rmSync(dir, { recursive: true, force: true });
   });
 
   it("a repo with nothing to search still answers on the lexical tier", async () => {

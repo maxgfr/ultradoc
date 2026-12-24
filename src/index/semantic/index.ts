@@ -1,7 +1,7 @@
 import type { RunContext, SemanticTier } from "../../types.js";
 import { qdrantSearch } from "./qdrant.js";
 import { endpointEncoder, staticEncoder, staticModelHint } from "./tiers.js";
-import { vectorSearch, type SemanticResult } from "./vectors.js";
+import { vectorSearch, type Encoder, type SemanticResult } from "./vectors.js";
 
 // Tier-2 semantic retrieval, and the entry point every caller uses. Tier 1
 // (ripgrep + the symbol index) is the default and needs nothing; this is what
@@ -37,26 +37,40 @@ const unavailable = (why: string): SemanticResult => ({
   notes: [`Semantic mode unavailable (${why}); used Tier-1 lexical + structural search.`],
 });
 
+// A backend that answered its probe can still fail on the work itself: a model
+// that does not load, a text it refuses.
+async function vectorTier(ctx: RunContext, tier: Encoder["tier"], encoder: () => Promise<Encoder | undefined> | Encoder | undefined, failures: string[]) {
+  try {
+    const enc = await encoder();
+    return enc && (await vectorSearch(ctx, enc));
+  } catch (e) {
+    failures.push(`the ${tier} tier failed: ${(e as Error).message}`);
+    return undefined;
+  }
+}
+
 export async function semanticSearch(ctx: RunContext): Promise<SemanticResult> {
   const tier: SemanticTier = ctx.options.semanticTier ?? "auto";
   if (tier === "off") return unavailable("--semantic-tier off");
+  const failures: string[] = [];
+  const withFailures = (res: SemanticResult): SemanticResult => ({ ...res, notes: [...failures.map((f) => `Semantic: ${f}`), ...res.notes] });
 
   if (tier === "endpoint" || tier === "auto") {
-    const enc = await endpointEncoder();
-    if (enc) return vectorSearch(ctx, enc);
-    if (tier === "endpoint") return unavailable("no embedding endpoint reachable (set CODEINDEX_EMBED_ENDPOINT)");
+    const res = await vectorTier(ctx, "endpoint", endpointEncoder, failures);
+    if (res) return res;
+    if (tier === "endpoint") return unavailable(failures[0] ?? "no embedding endpoint reachable (set CODEINDEX_EMBED_ENDPOINT)");
   }
 
   if (tier === "static" || tier === "auto") {
-    const enc = staticEncoder();
-    if (enc) return vectorSearch(ctx, enc);
-    if (tier === "static") return unavailable(`no local embedding model — ${staticModelHint()}`);
+    const res = await vectorTier(ctx, "static", staticEncoder, failures);
+    if (res) return withFailures(res);
+    if (tier === "static") return unavailable(failures[0] ?? `no local embedding model — ${staticModelHint()}`);
   }
 
   if (tier === "docker" || tier === "auto") {
     const res = await qdrantSearch(ctx);
-    if (res.available || tier === "docker") return res;
+    if (res.available || tier === "docker") return withFailures(res);
   }
 
-  return unavailable(`no backend available — ${staticModelHint()}, or run \`ultradoc semantic up\` for the Docker tier`);
+  return unavailable([...failures, `no backend available — ${staticModelHint()}, or run \`ultradoc semantic up\` for the Docker tier`].join("; "));
 }
