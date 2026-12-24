@@ -204,6 +204,12 @@ export function callableNames(matcher: KeywordMatcher, index: StructuralIndex): 
   return out;
 }
 
+// `callSites` is a plain object read from JSON: `hasOwnProperty` or
+// `constructor` is a name every object answers to, so only its own keys count.
+function callSitesOf(index: StructuralIndex, name: string): [string, number][] {
+  return index.callSites && Object.hasOwn(index.callSites, name) ? index.callSites[name]! : [];
+}
+
 // Where a probed name is invoked, per file, as the index recorded it from the
 // engine's extracted call expressions.
 //
@@ -222,7 +228,7 @@ function astCallHits(
 ): Map<string, { lines: Set<number>; counts: Map<string, number> }> {
   const byFile = new Map<string, { lines: Set<number>; counts: Map<string, number> }>();
   for (const name of names) {
-    for (const [rel, line] of index.callSites?.[name] ?? []) {
+    for (const [rel, line] of callSitesOf(index, name)) {
       if (!inScope(rel)) continue;
       let entry = byFile.get(rel);
       if (!entry) {
@@ -312,7 +318,7 @@ export function searchCode(
     // call expressions — and by the text pass otherwise. A name that IS a
     // declared symbol never falls back: the index is strictly better evidence
     // than a regex over grep output.
-    const indexed = names.filter((n) => (index.callSites?.[n]?.length ?? 0) > 0);
+    const indexed = names.filter((n) => callSitesOf(index, n).length > 0);
     const textual = names.filter((n) => !indexed.includes(n));
     const merged = astCallHits(index, indexed, inScope);
 

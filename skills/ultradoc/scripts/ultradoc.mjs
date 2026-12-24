@@ -46407,10 +46407,13 @@ function callableNames(matcher, index) {
   }
   return out2;
 }
+function callSitesOf(index, name2) {
+  return index.callSites && Object.hasOwn(index.callSites, name2) ? index.callSites[name2] : [];
+}
 function astCallHits(index, names, inScope) {
   const byFile = /* @__PURE__ */ new Map();
   for (const name2 of names) {
-    for (const [rel2, line2] of index.callSites?.[name2] ?? []) {
+    for (const [rel2, line2] of callSitesOf(index, name2)) {
       if (!inScope(rel2)) continue;
       let entry2 = byFile.get(rel2);
       if (!entry2) {
@@ -46468,7 +46471,7 @@ function searchCode(root, ref2, index, question, perSource, scope) {
   const callHits = /* @__PURE__ */ new Map();
   let callRank = [];
   if (names.length) {
-    const indexed = names.filter((n) => (index.callSites?.[n]?.length ?? 0) > 0);
+    const indexed = names.filter((n) => callSitesOf(index, n).length > 0);
     const textual = names.filter((n) => !indexed.includes(n));
     const merged = astCallHits(index, indexed, inScope);
     if (textual.length) {

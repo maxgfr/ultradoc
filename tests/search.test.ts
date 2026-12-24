@@ -374,3 +374,12 @@ describe("rare-literal guarantee", () => {
     cleanup();
   });
 });
+
+describe("a name every object answers to", () => {
+  it("is searched like any other identifier", () => {
+    const { dir, cleanup } = repoWith({ "src/own.ts": "export const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);\n" });
+    const { items } = searchCode(dir, resolveRepo(dir), buildIndex(dir, "own"), "where is `hasOwnProperty` used?", 6);
+    expect(items.map((i) => i.ref)).toEqual(["src/own.ts"]);
+    cleanup();
+  });
+});
