@@ -52,4 +52,14 @@ describe("endpoint tier", () => {
     swapped = true;
     expect((await search("delay")).map((i) => i.ref)).toEqual(["a.ts"]);
   });
+
+  it("follows the edits of a local folder, embedding only what changed", async () => {
+    await search("delay");
+    await new Promise((ok) => setTimeout(ok, 20)); // the edit is later than the index
+    writeFileSync(join(dir, "a.ts"), `${"\n".repeat(30)}export function computeNothing() {\n  return 1;\n}\n`);
+    writeFileSync(join(dir, "c.ts"), "export function delayAll() {\n  return 3;\n}\n");
+    texts = [];
+    expect((await search("delay")).map((i) => i.ref)).toEqual(["c.ts"]);
+    expect(texts.join("\n")).not.toContain("paint");
+  });
 });

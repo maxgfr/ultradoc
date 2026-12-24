@@ -6,7 +6,6 @@ import {
   endpointModelId,
   probeEndpoint,
   resolveEmbedEndpoint,
-  type RepoScan,
 } from "../../vendor/codeindex-engine.mjs";
 import { loadStaticModel, modelPath } from "./model.js";
 import type { Encoder } from "./vectors.js";
@@ -27,7 +26,7 @@ export function staticEncoder(): Encoder | undefined {
   return {
     tier: "static",
     modelId: model.modelId,
-    buildIndex: async (scan: RepoScan) => buildEmbeddingIndex(scan, model),
+    buildIndex: async (scan, previous) => buildEmbeddingIndex(scan, model, { previous }),
     encodeQuery: async (query: string) => encode(model, query),
     describe: () =>
       `Semantic search via the local static model (${model.modelId}, no service). It matches symbol names, signatures and file summaries — not implementation prose. For a "why is it designed this way" question, run \`ultradoc semantic up\` and re-ask: the Docker tier embeds the actual code and docs.`,
@@ -42,7 +41,7 @@ export async function endpointEncoder(): Promise<Encoder | undefined> {
   return {
     tier: "endpoint",
     modelId,
-    buildIndex: async (scan: RepoScan) => buildEndpointIndex(scan, { modelId }),
+    buildIndex: async (scan, previous) => buildEndpointIndex(scan, { modelId, previous }),
     encodeQuery: async (query: string) => encodeQueryViaEndpoint(query),
     describe: () => `Semantic search via the embedding endpoint at ${base}. It matches symbol names, signatures and file summaries — not implementation prose.`,
   };

@@ -17,7 +17,7 @@ export interface Encoder {
   tier: "static" | "endpoint";
   /** The model behind the vectors: those of another one cannot be compared. */
   modelId: string;
-  buildIndex(scan: RepoScan): Promise<EmbeddingIndex>;
+  buildIndex(scan: RepoScan, previous?: EmbeddingIndex): Promise<EmbeddingIndex>;
   encodeQuery(query: string): Promise<Int8Array>;
   /** One line for the dossier notes: what searched, and what it can and cannot see. */
   describe(): string;
@@ -36,15 +36,22 @@ function markerPath(repoDir: string): string {
   return join(repoDir, CACHE_DIR_NAME, "embeddings.json");
 }
 
-// Reuse the persisted index while the clone sits at the same commit and the same
-// tier and model built it. Anything else rebuilds — a vector index from another commit
-// points at lines that have moved.
-function loadPersisted(ctx: RunContext, enc: Encoder): EmbeddingIndex | undefined {
+// What the vectors were built from: the commit, and for a local checkout, which
+// is edited without its HEAD moving, the structural index too.
+function treeOf(ctx: RunContext): { commit: string; builtAt?: string } {
+  return { commit: ctx.index.commit ?? "HEAD", ...(ctx.repoRef.slug.startsWith("local-") ? { builtAt: ctx.index.builtAt } : {}) };
+}
+
+// The persisted index of the same tier and model. `fresh` says whether it was
+// built from this tree: lines have moved in any other, but the texts that did
+// not change keep their vectors.
+function loadPersisted(ctx: RunContext, enc: Encoder): { index: EmbeddingIndex; fresh: boolean } | undefined {
   try {
-    const marker = JSON.parse(readFileSync(markerPath(ctx.repoDir), "utf8")) as { commit?: string; tier?: string };
-    if (marker.tier !== enc.tier || marker.commit !== (ctx.index.commit ?? "HEAD")) return undefined;
+    const marker = JSON.parse(readFileSync(markerPath(ctx.repoDir), "utf8")) as { commit?: string; builtAt?: string; tier?: string };
+    if (marker.tier !== enc.tier) return undefined;
     const index = deserializeEmbeddings(readFileSync(artifactPath(ctx.repoDir)));
-    return index.modelId === enc.modelId ? index : undefined;
+    const tree = treeOf(ctx);
+    return index.modelId === enc.modelId ? { index, fresh: marker.commit === tree.commit && marker.builtAt === tree.builtAt } : undefined;
   } catch {
     return undefined;
   }
@@ -54,7 +61,7 @@ function persist(ctx: RunContext, enc: Encoder, index: EmbeddingIndex): void {
   try {
     mkdirSync(dirname(artifactPath(ctx.repoDir)), { recursive: true });
     writeFileSync(artifactPath(ctx.repoDir), serializeEmbeddings(index));
-    writeFileSync(markerPath(ctx.repoDir), JSON.stringify({ commit: ctx.index.commit ?? "HEAD", tier: enc.tier, modelId: index.modelId }));
+    writeFileSync(markerPath(ctx.repoDir), JSON.stringify({ ...treeOf(ctx), tier: enc.tier, modelId: index.modelId }));
   } catch {
     // A read-only tree still answers; persistence only saves the next run's work.
   }
@@ -81,11 +88,11 @@ function rankRecords(index: EmbeddingIndex, queryVec: Int8Array, limit: number):
 
 export async function vectorSearch(ctx: RunContext, enc: Encoder): Promise<SemanticResult> {
   const notes: string[] = [];
-  const scan = repoScan(ctx.repoDir);
 
-  let index = loadPersisted(ctx, enc);
-  if (!index) {
-    index = await enc.buildIndex(scan);
+  const stored = loadPersisted(ctx, enc);
+  let index = stored?.index;
+  if (!index || !stored?.fresh) {
+    index = await enc.buildIndex(repoScan(ctx.repoDir), index);
     if (!index.records.length) {
       return { available: false, items: [], notes: ["Semantic mode unavailable (nothing embeddable in this repo); used Tier-1 lexical + structural search."] };
     }
