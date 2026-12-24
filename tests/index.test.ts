@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, renameSync, writeFileSync, rmSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -115,6 +115,18 @@ describe("the index of a checkout being edited", () => {
 
     rmSync(join(repo, "a.ts"));
     expect(lineOf("a")).toBeUndefined();
+    rmSync(repo, { recursive: true, force: true });
+  });
+
+  it("is built again when a folder was renamed", async () => {
+    const repo = mkdtempSync(join(tmpdir(), "ultradoc-rename-"));
+    const { slug } = resolveRepo(repo);
+    mkdirSync(join(repo, "docs"));
+    writeFileSync(join(repo, "docs", "manual.md"), "# Manual\n");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(ensureIndex(repo, slug).docFiles).toEqual(["docs/manual.md"]);
+    renameSync(join(repo, "docs"), join(repo, "guides"));
+    expect(ensureIndex(repo, slug).docFiles).toEqual(["guides/manual.md"]);
     rmSync(repo, { recursive: true, force: true });
   });
 

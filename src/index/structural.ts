@@ -198,6 +198,10 @@ export function loadIndex(root: string): StructuralIndex | undefined {
 function treeChangedSince(root: string, index: StructuralIndex, maxFiles?: number): boolean {
   const built = Date.parse(index.builtAt);
   const files = walk(root, { maxFiles });
+  // A renamed folder leaves the count and the times of its files as they were.
+  const present = new Set(files.map((f) => f.rel));
+  const gone = (rel: string): boolean => !present.has(rel);
+  if (index.docFiles.some(gone) || index.configFiles.some(gone) || index.symbols.some((s) => gone(s.file))) return true;
   return files.length !== index.fileCount || files.some((f) => (statSync(f.abs, { throwIfNoEntry: false })?.ctimeMs ?? Infinity) > built);
 }
 
