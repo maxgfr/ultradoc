@@ -53,12 +53,18 @@ export function symbolEvidence(ctx: RunContext, name: string, opts: { max?: numb
     return lineCache.get(rel);
   };
 
-  const defs = findSymbol(scan, name, { maxResults: max }).filter((d) => inScope(d.file));
+  // The budget is spent inside the scope: cut first, a package whose files sort
+  // after the others' was told it does not declare a name it does.
+  const every = { maxResults: Number.MAX_SAFE_INTEGER };
+  const defs = findSymbol(scan, name, every)
+    .filter((d) => inScope(d.file))
+    .slice(0, max);
   if (!defs.length) {
     // Say what the repo does have rather than returning an empty result that
     // reads like "this symbol does not exist".
-    const near = findSymbol(scan, name, { substring: true, maxResults: 8 })
+    const near = findSymbol(scan, name, { ...every, substring: true })
       .filter((d) => inScope(d.file))
+      .slice(0, 8)
       .map((d) => `${d.name} (${d.file}:${d.line})`);
     notes.push(
       near.length

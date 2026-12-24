@@ -149,3 +149,18 @@ describe("symbol drill", () => {
     cleanup();
   });
 });
+
+describe("symbol drill scoped to a package", () => {
+  it("finds a declaration that other packages have before it", async () => {
+    const files: Record<string, string> = { "package.json": JSON.stringify({ name: "root", private: true, workspaces: ["packages/*"] }) };
+    for (const pkg of ["a", "b", "c", "z"]) {
+      files[`packages/${pkg}/package.json`] = JSON.stringify({ name: pkg });
+      files[`packages/${pkg}/create.ts`] = `export function create(): string {\n  return "${pkg}";\n}\n`;
+    }
+    const { dir, cleanup } = repoWith(files);
+    const { items, notes } = symbolEvidence(await contextFor(dir, { pkg: "z", perSource: 2 }), "create");
+    expect(items.map((i) => i.ref)).toEqual(["packages/z/create.ts"]);
+    expect(notes.join("\n")).not.toContain("No declaration named");
+    cleanup();
+  });
+});

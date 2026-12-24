@@ -49594,9 +49594,10 @@ function symbolEvidence(ctx, name2, opts = {}) {
     }
     return lineCache.get(rel2);
   };
-  const defs = findSymbol(scan3, name2, { maxResults: max }).filter((d) => inScope(d.file));
+  const every = { maxResults: Number.MAX_SAFE_INTEGER };
+  const defs = findSymbol(scan3, name2, every).filter((d) => inScope(d.file)).slice(0, max);
   if (!defs.length) {
-    const near = findSymbol(scan3, name2, { substring: true, maxResults: 8 }).filter((d) => inScope(d.file)).map((d) => `${d.name} (${d.file}:${d.line})`);
+    const near = findSymbol(scan3, name2, { ...every, substring: true }).filter((d) => inScope(d.file)).slice(0, 8).map((d) => `${d.name} (${d.file}:${d.line})`);
     notes.push(
       near.length ? `No declaration named "${name2}". Similar names in this repo: ${near.join(", ")}.` : `No declaration named "${name2}" \u2014 check the spelling, or drill with \`code --q "${name2}"\` if it is not a declared symbol (a config key, a string literal, a callback property).`
     );
