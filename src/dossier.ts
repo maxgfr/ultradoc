@@ -67,9 +67,10 @@ export function defaultRunDir(repoDir: string, d?: Date): string {
 
 /**
  * Refuse a directory whose files carry a dossier's names and are not one.
- * Called before any retrieval, so that the refusal costs nothing.
+ * Called before any retrieval, so that the refusal costs nothing. `also` names
+ * the command that writes more than the dossier there.
  */
-export function assertDossierDir(dir: string): void {
+export function assertDossierDir(dir: string, also?: "ask" | "doc"): void {
   const refuse = (name: string) => {
     throw new Error(`${join(dir, name)} was not written by ultradoc and would be overwritten: pass another --out`);
   };
@@ -88,6 +89,18 @@ export function assertDossierDir(dir: string): void {
   if (!meta && evidence !== undefined && !(Array.isArray(evidence) && evidence.every((e) => typeof e?.snippet === "string"))) refuse("evidence.json");
   const md = join(dir, "EVIDENCE.md");
   if (existsSync(md) && !readFileSync(md, "utf8").startsWith("# Evidence dossier")) refuse("EVIDENCE.md");
+  if (also === "ask") {
+    const plan = json("drill-plan.json") as { cells?: unknown } | null | undefined;
+    if (plan !== undefined && !Array.isArray(plan?.cells)) refuse("drill-plan.json");
+  }
+  if (also === "doc") {
+    const plan = json("DOC.plan.json") as { sections?: unknown } | null | undefined;
+    if (plan !== undefined && !Array.isArray(plan?.sections)) refuse("DOC.plan.json");
+    const todo = join(dir, "DOC.todo.md");
+    if (existsSync(todo) && !readFileSync(todo, "utf8").startsWith("# Documentation worklist")) refuse("DOC.todo.md");
+    // A diagram says nothing of who drew it: it is ours beside our plan.
+    if (plan === undefined && existsSync(join(dir, "ARCHITECTURE.mmd"))) refuse("ARCHITECTURE.mmd");
+  }
 }
 
 // Flatten all source results into one list and assign stable ids (E1, E2 …) in

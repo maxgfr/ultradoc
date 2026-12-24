@@ -45882,7 +45882,7 @@ function rank(s) {
 function runsDir(repoDir) {
   return join41(indexDir(repoDir), "runs");
 }
-function assertDossierDir(dir) {
+function assertDossierDir(dir, also) {
   const refuse = (name2) => {
     throw new Error(`${join41(dir, name2)} was not written by ultradoc and would be overwritten: pass another --out`);
   };
@@ -45900,6 +45900,17 @@ function assertDossierDir(dir) {
   if (!meta && evidence !== void 0 && !(Array.isArray(evidence) && evidence.every((e) => typeof e?.snippet === "string"))) refuse("evidence.json");
   const md = join41(dir, "EVIDENCE.md");
   if (existsSync17(md) && !readFileSync27(md, "utf8").startsWith("# Evidence dossier")) refuse("EVIDENCE.md");
+  if (also === "ask") {
+    const plan = json2("drill-plan.json");
+    if (plan !== void 0 && !Array.isArray(plan?.cells)) refuse("drill-plan.json");
+  }
+  if (also === "doc") {
+    const plan = json2("DOC.plan.json");
+    if (plan !== void 0 && !Array.isArray(plan?.sections)) refuse("DOC.plan.json");
+    const todo = join41(dir, "DOC.todo.md");
+    if (existsSync17(todo) && !readFileSync27(todo, "utf8").startsWith("# Documentation worklist")) refuse("DOC.todo.md");
+    if (plan === void 0 && existsSync17(join41(dir, "ARCHITECTURE.mmd"))) refuse("ARCHITECTURE.mmd");
+  }
 }
 function assignIds2(results) {
   const flat = results.flatMap((r) => r.items);
@@ -48149,7 +48160,7 @@ async function buildContext(options) {
 }
 async function runAsk(options) {
   const t0 = Date.now();
-  if (options.out) assertDossierDir(options.out);
+  if (options.out) assertDossierDir(options.out, "ask");
   const ctx = await buildContext(options);
   const results = await runSources(ctx);
   const evidence = assignIds2(results);
@@ -48534,7 +48545,7 @@ function defaultDocDir(repoDir, scopePkg) {
   return scopePkg ? join52(base3, slugify2(scopePkg.name)) : base3;
 }
 async function runDoc(options, opts = {}) {
-  if (options.out) assertDossierDir(options.out);
+  if (options.out) assertDossierDir(options.out, "doc");
   const ctx = await buildContext(options);
   const name2 = ctx.repoRef.repo ?? basename10(ctx.repoDir);
   const traits = detectProjectTraits(ctx.repoDir, ctx.index);

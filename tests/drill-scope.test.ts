@@ -129,6 +129,23 @@ describe("--out never overwrites a file ultradoc did not write", () => {
     expect(readFileSync(join(run, name), "utf8")).toBe(text);
   });
 
+  it.each([
+    ["ask", "drill-plan.json", '{"holes":[]}'],
+    ["doc", "DOC.plan.json", '{"chapters":[]}'],
+    ["doc", "DOC.todo.md", "# My list\n"],
+    ["doc", "ARCHITECTURE.mmd", "flowchart LR\n  mine --> yours\n"],
+  ])("%s refuses a plan it did not write: %s", async (command, name, text) => {
+    mkdirSync(run);
+    writeFileSync(join(run, name), text);
+    const args = [command, "--repo", LIB, "--sources", "code", ...(command === "ask" ? ["--q", "retry"] : []), "--out"];
+    expect((await cli(...args, run)).code).toBe(1);
+    expect(readdirSync(run)).toEqual([name]);
+    expect(readFileSync(join(run, name), "utf8")).toBe(text);
+    // Its own files are replaced.
+    const own = join(root, "own");
+    for (let i = 0; i < 2; i++) expect((await cli(...args, own)).code).toBe(0);
+  });
+
   it("overview refuses a foreign file and refreshes its own", async () => {
     const mine = join(root, "README.md");
     writeFileSync(mine, "# mine\n");

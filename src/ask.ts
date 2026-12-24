@@ -48,7 +48,7 @@ export interface AskResult {
 // runs `ultradoc check`.
 export async function runAsk(options: AskOptions): Promise<AskResult> {
   const t0 = Date.now();
-  if (options.out) assertDossierDir(options.out);
+  if (options.out) assertDossierDir(options.out, "ask");
   const ctx = await buildContext(options);
   const results = await runSources(ctx);
   const evidence = assignIds(results);
