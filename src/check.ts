@@ -5,6 +5,7 @@ import { basename, dirname, join, resolve as resolvePath, sep } from "node:path"
 import {
   citedEvidenceIds,
   claimCoverage,
+  claimWords,
   codeMask,
   collectCitationTokens,
   claimUnitsOf,
@@ -324,8 +325,7 @@ export function answerClaimSignature(answer: string, evidence: EvidenceItem[]): 
     for (const part of u.kind === "text" ? [u.text] : u.items) {
       const ids = citedEvidenceIds(part, evidence);
       if (!ids.length) continue;
-      const text = part.replace(/\s+/g, " ").trim();
-      parts.push(`${text}::${[...new Set(ids)].sort().join(",")}`);
+      parts.push(`${claimWords(part)}::${[...new Set(ids)].sort().join(",")}`);
     }
   }
   return createHash("sha256").update(parts.join("\n")).digest("hex").slice(0, 32);

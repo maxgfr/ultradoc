@@ -48701,6 +48701,9 @@ function claimUnitsOf(text) {
     sectionTag: (heading) => UNKNOWNS_HEADING_RE.test(heading) ? UNKNOWNS_SECTION : void 0
   });
 }
+function claimWords(text) {
+  return text.replace(/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)|\s+/g, (m, ticks) => ticks ? m.replace(/\s*\n\s*/g, " ") : " ").trim();
+}
 function citationsIn(text) {
   return citationTokensIn(text, isCitation);
 }
@@ -48807,7 +48810,7 @@ import { join as join53 } from "path";
 var VERIFY_MAX = LIMITS.verifyPairs;
 var VALID_VERDICTS = ["supported", "partial", "refuted", "unsupported"];
 function pairSig(p) {
-  const about = [p.claim.replace(/\s+/g, " ").trim(), p.evidenceId, p.ref, p.digest];
+  const about = [claimWords(p.claim), p.evidenceId, p.ref, p.digest];
   return createHash9("sha256").update(JSON.stringify(about)).digest("hex").slice(0, 16);
 }
 var pairKey = (p) => `${p.claimId}/${p.evidenceId}`;
@@ -49285,8 +49288,7 @@ function answerClaimSignature(answer, evidence) {
     for (const part of u.kind === "text" ? [u.text] : u.items) {
       const ids = citedEvidenceIds(part, evidence);
       if (!ids.length) continue;
-      const text = part.replace(/\s+/g, " ").trim();
-      parts2.push(`${text}::${[...new Set(ids)].sort().join(",")}`);
+      parts2.push(`${claimWords(part)}::${[...new Set(ids)].sort().join(",")}`);
     }
   }
   return createHash10("sha256").update(parts2.join("\n")).digest("hex").slice(0, 32);

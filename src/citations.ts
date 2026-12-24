@@ -196,6 +196,16 @@ export function claimUnitsOf(text: string): ClaimUnit[] {
 }
 
 /**
+ * The words of a claim, for telling whether it changed since it was judged.
+ *
+ * Reflowing prose changes nothing, so its whitespace is folded. Inside inline
+ * code only a line break is: `a  b` and `a b` are two literals.
+ */
+export function claimWords(text: string): string {
+  return text.replace(/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)|\s+/g, (m, ticks?: string) => (ticks ? m.replace(/\s*\n\s*/g, " ") : " ")).trim();
+}
+
+/**
  * The citation tokens within a claim.
  *
  * The scan is the engine's; `isCitation` is ultradoc's, and the engine has no

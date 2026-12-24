@@ -56,6 +56,17 @@ describe("a verdict counts only for what it was given on", () => {
     expect(() => apply(rows)).toThrow(/another claim text or other evidence \(C1\/E1\)/);
   });
 
+  it("is refused when the spaces inside a literal changed, and not when the prose was reflowed", () => {
+    run("The function returns the literal `a  b` to its caller [E1].");
+    const rows = judge();
+    expect(apply(rows).ok).toBe(true);
+    put("ANSWER.md", "The function returns\nthe  literal `a  b` to its caller [E1].");
+    expect(gate().ok).toBe(true);
+    put("ANSWER.md", "The function returns the literal `a b` to its caller [E1].");
+    expect(gate().ok).toBe(false);
+    expect(() => apply(rows)).toThrow(/another claim text/);
+  });
+
   it("is refused by apply when the evidence was replaced", () => {
     run();
     const rows = judge();

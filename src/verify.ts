@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ClaimEvidencePair, EvidenceItem, Verdict, VerdictKind, VerifyResult } from "./types.js";
 import { answerClaimSignature, claimUnitsOf, citedEvidenceIds, resolveAnswerPath } from "./check.js";
-import { isClaim, isDeclaredUnknown } from "./citations.js";
+import { claimWords, isClaim, isDeclaredUnknown } from "./citations.js";
 import { LIMITS } from "./config.js";
 import { writeFileAtomic } from "./util.js";
 
@@ -27,7 +27,7 @@ export interface BuiltWorklist {
 
 /** What a verdict on this pair is about: the claim's words, and the evidence as the judge saw it. */
 export function pairSig(p: Pick<ClaimEvidencePair, "claim" | "evidenceId" | "ref" | "digest">): string {
-  const about = [p.claim.replace(/\s+/g, " ").trim(), p.evidenceId, p.ref, p.digest];
+  const about = [claimWords(p.claim), p.evidenceId, p.ref, p.digest];
   return createHash("sha256").update(JSON.stringify(about)).digest("hex").slice(0, 16);
 }
 
