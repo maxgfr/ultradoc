@@ -1,5 +1,8 @@
-import { describe, it, expect } from "vitest";
-import { parseDuckDuckGoResults } from "../src/sources/web.js";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { parseDuckDuckGoResults, webFetchUrls } from "../src/sources/web.js";
 
 // A trimmed DuckDuckGo HTML result page. Real anchors carry the target URL in a
 // `uddg=` query param on the DDG redirector, and attribute order varies (class
@@ -50,5 +53,30 @@ describe("parseDuckDuckGoResults", () => {
 
   it("returns an empty list when the page has no result anchors", () => {
     expect(parseDuckDuckGoResults("<html><body>no results</body></html>", 5)).toEqual([]);
+  });
+});
+
+describe("webFetchUrls", () => {
+  let cache: string;
+  beforeEach(() => {
+    cache = mkdtempSync(join(tmpdir(), "ud-web-"));
+    vi.stubEnv("ULTRADOC_CACHE_DIR", cache);
+    vi.stubEnv("ULTRADOC_FIRECRAWL", "off");
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    rmSync(cache, { recursive: true, force: true });
+  });
+  const urls = [1, 2, 3, 4, 5].map((n) => `https://docs${n}.test/retry`);
+  const page = (url: string) =>
+    new Response(`<p>The retry page of ${url}, long enough to be read by anyone who comes here.</p>`, { headers: { "content-type": "text/html" } });
+
+  it("names the pages it did not read", async () => {
+    vi.stubGlobal("fetch", async (url: string) => page(String(url)));
+    const { items, notes } = await webFetchUrls(urls, "retry", 6);
+    expect(items.map((i) => i.ref)).toEqual(urls.slice(0, 3));
+    expect(notes.join(" ")).toContain(`Read 3 of the 5 pages asked for (half of the per-source limit); not read: ${urls[3]}, ${urls[4]}.`);
+    expect((await webFetchUrls(urls.slice(0, 3), "retry", 6)).notes).toEqual([]);
   });
 });

@@ -129,6 +129,9 @@ export async function discover(
   return { urls: [], via: "none", notes };
 }
 
+// How many pages one question reads.
+const pagesPerQuestion = (perSource: number): number => Math.max(1, Math.ceil(perSource / 2));
+
 // Fetch a set of URLs and turn each into grounded web evidence. Shared by the
 // `web` discovery flow and the `ultradoc web --url` drill-down. Pages go
 // through the same URL+extractor-keyed cache as the external-docs source: a
@@ -142,7 +145,10 @@ export async function webFetchUrls(
 ): Promise<{ items: RawItem[]; notes: string[] }> {
   const items: RawItem[] = [];
   const notes: string[] = [];
-  for (const url of urls.slice(0, Math.max(1, Math.ceil(perSource / 2)))) {
+  const max = pagesPerQuestion(perSource);
+  if (urls.length > max)
+    notes.push(`Read ${max} of the ${urls.length} pages asked for (half of the per-source limit); not read: ${urls.slice(max).join(", ")}.`);
+  for (const url of urls.slice(0, max)) {
     const { text, note } = await cachedPageText(webPageCacheDir(), url, opts);
     if (note) notes.push(note);
     if (!text) continue;
@@ -178,7 +184,7 @@ export async function webSource(ctx: RunContext): Promise<SourceResult> {
   const { urls, via, notes } = await discover(query, ctx.options.webEngine, ctx.options.perSource, fc);
   if (urls.length === 0) return { source: "web", items: [], notes };
 
-  const fetched = await webFetchUrls(urls, ctx.options.question, ctx.options.perSource, fc);
+  const fetched = await webFetchUrls(urls.slice(0, pagesPerQuestion(ctx.options.perSource)), ctx.options.question, ctx.options.perSource, fc);
   return {
     source: "web",
     items: fetched.items,
