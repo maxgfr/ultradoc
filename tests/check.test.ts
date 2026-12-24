@@ -465,6 +465,13 @@ describe("checkRun — evidence re-validation against the pinned clone", () => {
     expect(r.revalidation).toMatchObject({ attempted: 1, validated: 1, failures: [] });
   });
 
+  it("reads the clone in the encoding retrieval read it in", () => {
+    const { run, repo } = makePinnedRun();
+    const text = RETRY_LINES.join("\n");
+    writeFileSync(join(repo, "src/retry.ts"), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]));
+    expect(checkRun(run).revalidation).toMatchObject({ attempted: 1, validated: 1, failures: [] });
+  });
+
   it("fails when the location's line range was corrupted (wrong-line citation)", () => {
     const { run, rewrite } = makePinnedRun();
     rewrite((ev) => {

@@ -49197,13 +49197,12 @@ function revalidateEvidence(pin, evidence, errors, warnings) {
       fail2("missing-file", `file not found in the pinned clone (${repoRoot2} @ ${pin.meta.commit})`);
       continue;
     }
-    let lines;
-    try {
-      lines = readFileSync35(abs, "utf8").split(/\r?\n/);
-    } catch (e) {
-      fail2("missing-file", `file is unreadable (${e.message})`);
+    const text = readText(abs);
+    if (!text) {
+      fail2("missing-file", "file is empty, binary or unreadable");
       continue;
     }
+    const lines = text.split(/\r?\n/);
     if (start2 < 1 || end < start2 || end > lines.length) {
       fail2("range-out-of-bounds", `line range is out of bounds (file has ${lines.length} line(s) at ${pin.meta.commit})`);
       continue;

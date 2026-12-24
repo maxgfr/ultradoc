@@ -15,6 +15,7 @@ import {
   unseenNames,
 } from "./citations.js";
 import { headCommit, sameCommit } from "./clone.js";
+import { readText } from "./walk.js";
 import type { CheckResult, DocPlan, DossierMeta, EvidenceItem, RevalidationFailure, RevalidationStats, VerifyResult } from "./types.js";
 // Import cycle with verify.ts (which reuses check's claim parsing) — safe: both
 // sides only call the other's functions at run time, never during module init.
@@ -228,13 +229,13 @@ function revalidateEvidence(pin: PinnedClone, evidence: EvidenceItem[], errors: 
       fail("missing-file", `file not found in the pinned clone (${repoRoot} @ ${pin.meta.commit})`);
       continue;
     }
-    let lines: string[];
-    try {
-      lines = readFileSync(abs, "utf8").split(/\r?\n/);
-    } catch (e) {
-      fail("missing-file", `file is unreadable (${(e as Error).message})`);
+    // Decoded as retrieval decoded it: a UTF-16 file is not its bytes read as UTF-8.
+    const text = readText(abs);
+    if (!text) {
+      fail("missing-file", "file is empty, binary or unreadable");
       continue;
     }
+    const lines = text.split(/\r?\n/);
     if (start < 1 || end < start || end > lines.length) {
       fail("range-out-of-bounds", `line range is out of bounds (file has ${lines.length} line(s) at ${pin.meta.commit})`);
       continue;
