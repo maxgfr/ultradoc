@@ -18,6 +18,13 @@ const CHANGELOG_RE = /(^|\/)(changelog|changes|history|news|releases?)(\.[a-z0-9
 // A version section heading: "## [1.2.0] - 2024-01-01", "### v5.2", "1.4.0 / 2023-06-01" …
 const VERSION_HEADING_RE = /^(#{1,4}\s*\[?v?\d+\.\d+|v?\d+\.\d+(\.\d+)?\s*[/(—-])/;
 
+// The same under a name, as in "## Rails 7.1.0 (October 05, 2023)", or as a line
+// of its own above a rule, as reStructuredText writes it.
+const NAMED_HEADING_RE = /^#{1,4}\s*([a-z@][\w@/.-]*)\s+\[?v?\d+\.\d+/i;
+const VERSION_LINE_RE = /^(?:([a-z@][\w@/.-]*)\s+)?\[?v?\d+\.\d+[\w.+-]*\]?\s*(?:[-–—(/:,|].*)?$/i;
+const RULE_RE = /^([=\-~^*])\1{2,}\s*$/;
+const UNRELEASED_RE = /^(#{1,4}\s*)?\[?unreleased(\]|\s*[-–—(:]|\s*#*\s*$)/i;
+
 interface Section {
   file: string;
   version: string;
@@ -25,16 +32,33 @@ interface Section {
   lines: string[];
 }
 
+// The version a line opens the section of. `own` is the name the changelog puts
+// before its versions: under "## Rails 7.1.0", "### Ruby 3.2" is a subject.
+function versionAt(lines: string[], i: number, own: { name?: string }): string | undefined {
+  const line = lines[i]!;
+  const underlined = RULE_RE.test(lines[i + 1] ?? "");
+  if (UNRELEASED_RE.test(line) && (underlined || line.startsWith("#"))) return "Unreleased";
+  if (!VERSION_HEADING_RE.test(line)) {
+    const named = NAMED_HEADING_RE.exec(line) ?? (underlined ? VERSION_LINE_RE.exec(line) : null);
+    if (!named) return undefined;
+    const name = named[1]?.toLowerCase() ?? "";
+    if (name && name !== "version" && name !== "release" && name !== (own.name ??= name)) return undefined;
+  }
+  own.name ??= "";
+  return /v?(\d+\.\d+[^\s\])/(—-]*(?:-[a-z][\w.-]*)?)/i.exec(line)?.[1] ?? line.trim().slice(0, 20);
+}
+
 // Exported for tests.
 export function changelogSections(file: string, content: string): Section[] {
   const lines = content.split(/\r?\n/);
+  const own: { name?: string } = {};
   const sections: Section[] = [];
   let cur: Section | undefined;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
-    if (VERSION_HEADING_RE.test(line)) {
+    const version = versionAt(lines, i, own);
+    if (version !== undefined) {
       if (cur) sections.push(cur);
-      const version = /v?(\d+\.\d+[^\s\])/(—-]*(?:-[a-z][\w.-]*)?)/i.exec(line)?.[1] ?? line.trim().slice(0, 20);
       cur = { file, version, start: i + 1, lines: [line] };
     } else if (cur) {
       cur.lines.push(line);

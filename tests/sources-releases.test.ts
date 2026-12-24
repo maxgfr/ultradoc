@@ -37,6 +37,16 @@ describe("changelogSections", () => {
 });
 
 describe("changelogSections with prereleases", () => {
+  it.each([
+    ["Version 3.0.0\n-------------\n\n- Remove retry\n\nVersion 2.3.3\n-------------\n\n- Python 3.12\n", ["3.0.0", "2.3.3"]],
+    ["5.3.0\n=====\n\n- retry\n\n5.2.0\n=====\n\n- 1.5 times faster\n", ["5.3.0", "5.2.0"]],
+    ["## Rails 7.1.0 (October 05, 2023) ##\n\n### Ruby 3.2\n* retry\n\n## Rails 7.0.8 ##\n* fix\n", ["7.1.0", "7.0.8"]],
+    ["## Release 1.2.0\n- retry\n## Release 1.1.0\n- fix\n", ["1.2.0", "1.1.0"]],
+    ["## [Unreleased]\n- retry\n## [1.0.0] - 2020-01-01\n### Node 18.0\n- fix\n", ["Unreleased", "1.0.0"]],
+  ])("reads the version headings of %j", (text, versions) => {
+    expect(changelogSections("CHANGES", text).map((s) => s.version)).toEqual(versions);
+  });
+
   it("tells a prerelease from the release it leads to", () => {
     const sections = changelogSections(
       "CHANGELOG.md",
