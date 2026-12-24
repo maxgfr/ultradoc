@@ -150,6 +150,29 @@ describe("applyVerdicts (semantic gate)", () => {
   });
 });
 
+describe("applyVerdicts — what a row says it is about", () => {
+  // One signed row per pair of the answer, as a subagent writes it.
+  const rows = (dir: string) => {
+    dossier(dir, EVIDENCE, ANSWER);
+    return runVerify(dir).pairs.map(
+      (p) => ({ claimId: p.claimId, evidenceId: p.evidenceId, sig: p.sig, verdict: "supported", note: "" }) as Record<string, unknown>,
+    );
+  };
+  const apply = (dir: string, list: unknown) => {
+    writeFileSync(join(dir, "verdicts.json"), JSON.stringify(list));
+    return applyVerdicts(dir, join(dir, "verdicts.json"));
+  };
+
+  it("refuses a signed row whose claim or evidence is another one", () => {
+    const dir = scratch();
+    const [first, ...rest] = rows(dir);
+    expect(() => apply(dir, [{ ...first, claim: "The client never retries [E1]." }, ...rest])).toThrow(/another claim text/);
+    expect(() => apply(dir, [{ ...first, digest: "no backoff at all" }, ...rest])).toThrow(/another claim text/);
+    expect(apply(dir, [{ ...first, claim: runVerify(dir).pairs[0]!.claim }, ...rest]).ok).toBe(true);
+    rmSync(dir, { recursive: true, force: true });
+  });
+});
+
 describe("check --semantic composition", () => {
   it("folds VERIFY.json into the gate: plain check passes, semantic fails", () => {
     const dir = scratch();

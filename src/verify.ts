@@ -277,8 +277,9 @@ function bindVerdicts(dir: string, rows: Verdict[], answerFile?: string): { verd
     // A row edited in the worklist carries the text it was judged on, and a
     // subagent's fragment the signature alone. Everything it does carry counts.
     const seen = [row.sig, row.claim && row.digest ? pairSig(row) : undefined].filter((s) => s !== undefined);
+    const other = pair && ((row.claim && claimWords(row.claim) !== claimWords(pair.claim)) || (row.digest && row.digest !== pair.digest));
     if (!seen.length) unsigned.push(pairKey(row));
-    else if (!pair || seen.some((s) => s !== pair.sig)) stale.push(pairKey(row));
+    else if (!pair || other || seen.some((s) => s !== pair.sig)) stale.push(pairKey(row));
     else verdicts.push({ ...pair, verdict: row.verdict, note: row.note });
   }
   const again = "re-run `verify`, judge the new worklist and apply that";
