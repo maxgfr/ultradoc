@@ -36,6 +36,16 @@ describe("changelogSections", () => {
   });
 });
 
+describe("changelogSections with prereleases", () => {
+  it("tells a prerelease from the release it leads to", () => {
+    const sections = changelogSections(
+      "CHANGELOG.md",
+      "## [1.2.0] - 2024-06-01\n- Out.\n\n## [1.2.0-beta.1] - 2024-05-01\n- Try.\n\n## v1.2.0-rc1\n- Try.\n\n## 1.1.0-2024\n- Old.\n",
+    );
+    expect(sections.map((s) => s.version)).toEqual(["1.2.0", "1.2.0-beta.1", "1.2.0-rc1", "1.1.0"]);
+  });
+});
+
 describe("releasesSource (offline changelog half)", () => {
   it("surfaces the changelog section that introduced the behavior", async () => {
     const res = await releasesSource(ctxFor("when was the retry backoff added?"));

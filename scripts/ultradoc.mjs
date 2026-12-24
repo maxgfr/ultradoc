@@ -47234,7 +47234,7 @@ function changelogSections(file, content) {
     const line2 = lines[i2];
     if (VERSION_HEADING_RE.test(line2)) {
       if (cur) sections.push(cur);
-      const version = /v?(\d+\.\d+[^\s\])/(—-]*)/.exec(line2)?.[1] ?? line2.trim().slice(0, 20);
+      const version = /v?(\d+\.\d+[^\s\])/(—-]*(?:-[a-z][\w.-]*)?)/i.exec(line2)?.[1] ?? line2.trim().slice(0, 20);
       cur = { file, version, start: i2 + 1, lines: [line2] };
     } else if (cur) {
       cur.lines.push(line2);

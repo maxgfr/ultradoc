@@ -34,7 +34,7 @@ export function changelogSections(file: string, content: string): Section[] {
     const line = lines[i]!;
     if (VERSION_HEADING_RE.test(line)) {
       if (cur) sections.push(cur);
-      const version = /v?(\d+\.\d+[^\s\])/(—-]*)/.exec(line)?.[1] ?? line.trim().slice(0, 20);
+      const version = /v?(\d+\.\d+[^\s\])/(—-]*(?:-[a-z][\w.-]*)?)/i.exec(line)?.[1] ?? line.trim().slice(0, 20);
       cur = { file, version, start: i + 1, lines: [line] };
     } else if (cur) {
       cur.lines.push(line);
