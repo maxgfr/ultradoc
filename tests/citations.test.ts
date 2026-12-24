@@ -113,6 +113,11 @@ describe("claimCoverage", () => {
     expect(c.cited).toBe(1);
   });
 
+  it("counts a short sentence of a script written without spaces", () => {
+    const answer = "如下所示。\n\n所有文件都会被删除。\n\nすべてのファイルが削除されます。\n\nThe retry doubles the delay each attempt [E1].";
+    expect(claimCoverage(answer, EVIDENCE)).toMatchObject({ claims: 3, cited: 1 });
+  });
+
   it("exempts short transition lines from the count", () => {
     const answer = "In short:\n\nThe retry doubles the delay each attempt [E1].";
     const c = claimCoverage(answer, EVIDENCE);

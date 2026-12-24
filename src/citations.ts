@@ -273,6 +273,9 @@ export function collectCitationTokens(text: string): CollectedCitations {
 const MIN_CLAIM_LEN = 25;
 // How many words make a sentence of a short unit that nothing punctuates.
 const MIN_BARE_WORDS = 3;
+// How many letters make a sentence of a punctuated unit in Chinese or Japanese.
+const MIN_UNSPACED_LETTERS = 5;
+const UNSPACED_LETTER = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu;
 
 /**
  * Whether a unit asserts something, and so has to cite evidence.
@@ -288,6 +291,8 @@ export function isClaim(text: string, header = false): boolean {
     .replace(new RegExp(TOKEN_RE.source, "g"), (m, tok) => (isCitation(tok) ? " " : m))
     .replace(/["')\]*_\s]+$/, "")
     .trim();
+  // A script written without spaces is one word to the count below.
+  if (/[。！]$/.test(prose) && (prose.match(UNSPACED_LETTER)?.length ?? 0) >= MIN_UNSPACED_LETTERS) return !header;
   const words = prose.split(/\s+/).filter((w) => /\p{L}/u.test(w)).length;
   if (words < 2 || header || /[:?]$|^(see|cf)\b/i.test(prose)) return false;
   // A heading written in bold is a label.
