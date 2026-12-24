@@ -36,6 +36,8 @@ const KNOWN_DOC_HOST = /readthedocs\.(io|org)|\.gitbook\.io|mintlify|docusaurus|
 const HOSTED = /\.github\.io|\.netlify\.app|\.vercel\.app|\.pages\.dev/i;
 const DOC_SUBDOMAIN = /^https?:\/\/docs?\./i;
 const DOC_PATH = /(^|\/)(docs?|documentation|guide|guides|manual|handbook|reference|learn)(\/|$|#|\?)/i;
+// A picture is no page: a badge, a logo.
+const PICTURE = /\.(svg|png|jpe?g|gif|webp)([?#]|$)|\/badges?\b|\/\/(img\.)?shields\.io\//i;
 const URL_RE = /https?:\/\/[^\s)"'<>`\]]+/g;
 
 // Score a URL's "doc-likeness". A high threshold means we only auto-fetch when
@@ -73,7 +75,7 @@ export function discoverDocsUrl(repoDir: string, docFiles: string[], configFiles
   // an explicit `documentation` field is the authoritative signal.
   const add = (url: string, context: string, bonus = 0) => {
     const u = clean(url);
-    if (!/^https?:\/\//.test(u)) return;
+    if (!/^https?:\/\//.test(u) || PICTURE.test(u)) return;
     candidates.push({ url: u, score: scoreDocUrl(u, context) + bonus + (related(u) ? 3 : 0) });
   };
 
@@ -82,7 +84,8 @@ export function discoverDocsUrl(repoDir: string, docFiles: string[], configFiles
   if (readme) {
     const text = readText(join(repoDir, readme)).slice(0, 40_000);
     let m: RegExpExecArray | null;
-    const link = /\[([^\]]*)\]\((https?:\/\/[^)\s]+)[^)]*\)/g;
+    // The text can be a picture itself: a badge that leads to the documentation.
+    const link = /\[(!\[[^\]]*\]\([^)]*\)|[^\]]*)\]\((https?:\/\/[^)\s]+)[^)]*\)/g;
     while ((m = link.exec(text))) add(m[2]!, m[1]!);
     for (const line of text.split("\n")) {
       if (!/\b(doc|documentation|guide|manual|reference)\b/i.test(line)) continue;

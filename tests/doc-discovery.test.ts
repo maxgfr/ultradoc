@@ -36,6 +36,21 @@ describe("discoverDocsUrl", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  it.each([
+    ["serde", "[![docs.rs](https://docs.rs/serde/badge.svg)](https://docs.rs/serde)", "https://docs.rs/serde"],
+    [
+      "foo",
+      "[![Documentation Status](https://readthedocs.org/projects/foo/badge/?version=latest)](https://foo.readthedocs.io/en/latest/?badge=latest)",
+      "https://foo.readthedocs.io/en/latest/?badge=latest",
+    ],
+    ["foo", "![docs](https://docs.foo.dev/logo.png)\n\nSee the [documentation](https://foo.dev/docs).", "https://foo.dev/docs"],
+  ])("follows the link around a badge, never the picture (%s: %s)", (name, readme, expected) => {
+    const dir = mkdtempSync(join(tmpdir(), "ultradoc-disc-"));
+    writeFileSync(join(dir, "README.md"), `# ${name}\n${readme}\n`);
+    expect(discoverDocsUrl(dir, ["README.md"], [], [name])).toBe(expected);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   it("uses a package.json documentation field", () => {
     const dir = mkdtempSync(join(tmpdir(), "ultradoc-disc-"));
     writeFileSync(join(dir, "README.md"), "# Proj\nNothing useful here.");
