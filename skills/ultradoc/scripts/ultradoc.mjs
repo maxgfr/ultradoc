@@ -3,7 +3,7 @@
 // src/cli.ts
 import { join as join58, resolve as resolve15 } from "path";
 import { pathToFileURL as pathToFileURL4, fileURLToPath as fileURLToPath4 } from "url";
-import { existsSync as existsSync29, readFileSync as readFileSync37, realpathSync as realpathSync12 } from "fs";
+import { existsSync as existsSync28, readFileSync as readFileSync37, realpathSync as realpathSync12 } from "fs";
 
 // src/vendor/codeindex-engine.mjs
 import { spawnSync } from "child_process";
@@ -15072,9 +15072,9 @@ function implementationsOf(hierarchy, name2, declarations) {
 function typeEntry(hierarchy, name2, declarations) {
   const direct = hierarchy.get(name2);
   if (direct) return direct;
-  for (const reading of symbolRefReadings(name2).slice(1)) {
-    if (reading.parent !== void 0) continue;
-    for (const e of hierarchy.values()) if (refMatches(reading, e)) return e;
+  for (const reading2 of symbolRefReadings(name2).slice(1)) {
+    if (reading2.parent !== void 0) continue;
+    for (const e of hierarchy.values()) if (refMatches(reading2, e)) return e;
   }
   for (const d of declarations ?? []) {
     const e = entryAt(hierarchy, d.name, d.file);
@@ -15321,11 +15321,11 @@ function overridePairs(scan22, relations) {
 }
 function rootIdsFor(graph, ref2) {
   if (graph.nodes.has(ref2)) return [ref2];
-  for (const reading of symbolRefReadings(ref2)) {
-    const parent = reading.parent?.slice(reading.parent.lastIndexOf("/") + 1);
-    const ids = (graph.byName.get(reading.name) ?? []).filter((id) => {
+  for (const reading2 of symbolRefReadings(ref2)) {
+    const parent = reading2.parent?.slice(reading2.parent.lastIndexOf("/") + 1);
+    const ids = (graph.byName.get(reading2.name) ?? []).filter((id) => {
       const n = graph.nodes.get(id);
-      if (reading.file !== void 0 && n.file !== reading.file) return false;
+      if (reading2.file !== void 0 && n.file !== reading2.file) return false;
       return parent === void 0 || id === `${n.file}#${parent}/${n.name}`;
     });
     if (ids.length) return ids;
@@ -15970,17 +15970,17 @@ function buildTrigramIndex(docs) {
 }
 function trigramNeighbours(index, term) {
   const grams = charTrigrams(term);
-  const shared = new Uint32Array(index.terms.length);
+  const shared2 = new Uint32Array(index.terms.length);
   const touched = [];
   for (const g of grams) {
     for (const id of index.postings.get(g) ?? []) {
-      if (!shared[id]) touched.push(id);
-      shared[id]++;
+      if (!shared2[id]) touched.push(id);
+      shared2[id]++;
     }
   }
   const out2 = [];
   for (const id of touched) {
-    const dice = 2 * shared[id] / (grams.size + index.sizes[id]);
+    const dice = 2 * shared2[id] / (grams.size + index.sizes[id]);
     if (dice >= FUZZY_DICE_THRESHOLD) out2.push({ term: index.terms[id], dice });
   }
   return out2;
@@ -16781,8 +16781,8 @@ var init_derived = __esm({
 function lookupCallerEntry(index, ref2) {
   const direct = index.get(ref2);
   if (direct) return direct;
-  for (const reading of symbolRefReadings(ref2).slice(1)) {
-    for (const entry2 of index.values()) if (refMatches(reading, entry2.def)) return entry2;
+  for (const reading2 of symbolRefReadings(ref2).slice(1)) {
+    for (const entry2 of index.values()) if (refMatches(reading2, entry2.def)) return entry2;
   }
   return void 0;
 }
@@ -17509,7 +17509,7 @@ function createCallBinder(scan22, pairs, opts = {}) {
       if (lower !== void 0 && list.some((d) => d.parent?.toLowerCase() === lower)) return list.filter((d) => d.parent?.toLowerCase() === lower);
       return list;
     };
-    const reading = (shape, receiver, selfType, typeHint, typed) => ({ shape, receiver, selfType, typeHint, typed, results: /* @__PURE__ */ new Map() });
+    const reading2 = (shape, receiver, selfType, typeHint, typed) => ({ shape, receiver, selfType, typeHint, typed, results: /* @__PURE__ */ new Map() });
     const receiverKind = (receiver) => {
       const own = ownAny.get(receiver);
       const defs = [...own ? [own] : [], ...corroborated(receiver, "any"), ...exportedGroup(receiver, family, "any")?.list ?? []];
@@ -17526,9 +17526,9 @@ function createCallBinder(scan22, pairs, opts = {}) {
     const functionResult = (receiver) => CAPITAL_FUNCTIONS.has(family) && /^[A-Z]/.test(receiver) && receiverKind(receiver) === "function";
     let written;
     const mentions = (type) => (written ??= /* @__PURE__ */ new Set([...f.idents ?? [], ...(f.calls ?? []).flatMap((c2) => c2.receiver === void 0 ? c2.name : [c2.name, c2.receiver])])).has(type);
-    const BARE = reading("bare");
-    const OUTSIDE = reading("outside");
-    const UNNAMED = reading("foreign", UNNAMED_RECEIVER);
+    const BARE = reading2("bare");
+    const OUTSIDE = reading2("outside");
+    const UNNAMED = reading2("foreign", UNNAMED_RECEIVER);
     const byReceiver = /* @__PURE__ */ new Map();
     const byEnclosing = /* @__PURE__ */ new Map();
     const qualified2 = /* @__PURE__ */ new Map();
@@ -17541,16 +17541,16 @@ function createCallBinder(scan22, pairs, opts = {}) {
       const name2 = c2.receiver ?? c2.name;
       const at = scope.csharpType(f, within32, name2, c2.receiver === void 0 || c2.receiverIs === "new" ? "type" : "receiver");
       if (!at) return void 0;
-      if (c2.receiver === void 0) return at.files.length ? { ...reading("bare"), files: at.files } : OUTSIDE;
+      if (c2.receiver === void 0) return at.files.length ? { ...reading2("bare"), files: at.files } : OUTSIDE;
       if (!at.files.length && c2.receiverIs !== "value") return OUTSIDE;
       if (at.files.length && !at.declared && c2.receiverIs === "value") return void 0;
-      if (at.declared && ownTypes.has(name2) && at.files.includes(f.rel)) return reading("self", name2, name2, name2);
+      if (at.declared && ownTypes.has(name2) && at.files.includes(f.rel)) return reading2("self", name2, name2, name2);
       const typed = at.declared || c2.receiverIs === "new" || c2.receiverIs === void 0 && namesType(name2);
-      return { ...reading("foreign", name2, void 0, name2, typed), files: at.files, ...c2.receiverIs === "new" ? { built: true } : {} };
+      return { ...reading2("foreign", name2, void 0, name2, typed), files: at.files, ...c2.receiverIs === "new" ? { built: true } : {} };
     };
     const readInherited = (e) => {
       const cls = classAround(e);
-      return cls !== void 0 && [...ancestorsOf(cls).values()].some((files) => files !== void 0) ? { ...reading("bare"), inside: cls } : BARE;
+      return cls !== void 0 && [...ancestorsOf(cls).values()].some((files) => files !== void 0) ? { ...reading2("bare"), inside: cls } : BARE;
     };
     const read2 = (c2, enclosing) => {
       let receiver = c2.receiver;
@@ -17568,7 +17568,7 @@ function createCallBinder(scan22, pairs, opts = {}) {
       if (receiver === void 0 && family === "ruby" && !recall && ownTypes.size > 1) {
         enclosing ??= enclosingOf(c2);
         let r2 = byClass.get(enclosing ?? null);
-        if (!r2) byClass.set(enclosing ?? null, r2 = { ...reading("bare"), inside: typeAround(enclosing) });
+        if (!r2) byClass.set(enclosing ?? null, r2 = { ...reading2("bare"), inside: typeAround(enclosing) });
         return r2;
       }
       if (receiver === void 0) return BARE;
@@ -17583,10 +17583,10 @@ function createCallBinder(scan22, pairs, opts = {}) {
       const key = c2.receiverIs ? `${receiver}\0${c2.receiverIs}` : receiver;
       let r = byReceiver.get(key);
       if (r) return r;
-      const self = (t) => reading("self", receiver, t, t);
+      const self = (t) => reading2("self", receiver, t, t);
       if (!SELF_NAMES.has(receiver) && !(receiver === "super" && family !== "rust")) {
-        if (rustModules?.has(receiver)) r = reading("module", receiver);
-        else if (aliases.modules.has(receiver)) r = reading("module", receiver);
+        if (rustModules?.has(receiver)) r = reading2("module", receiver);
+        else if (aliases.modules.has(receiver)) r = reading2("module", receiver);
         else if (ownTypes.has(receiver)) r = self(receiver);
         else if (ownTypeByLast(receiver)) r = self(ownTypeByLast(receiver));
         else if (!recall && c2.receiverIs !== "value" && aliases.names.get(receiver)?.external === true) r = OUTSIDE;
@@ -17595,7 +17595,7 @@ function createCallBinder(scan22, pairs, opts = {}) {
           const named2 = typeNamedLike(receiver);
           const type = c2.receiverIs !== "value" && (family === "csharp" && aliases.names.has(receiver) || namesType(receiver));
           const alias = aliases.names.get(receiver);
-          r = named2 ? self(named2) : reading("foreign", receiver, void 0, alias?.name ?? receiver, type);
+          r = named2 ? self(named2) : reading2("foreign", receiver, void 0, alias?.name ?? receiver, type);
           if (type && alias?.files?.length) r = { ...r, files: alias.files };
         }
         if (r) {
@@ -17624,10 +17624,10 @@ function createCallBinder(scan22, pairs, opts = {}) {
           const { name: name2, files } = stated ? scope.csharpBase(f, stated) : { name: first?.[0], files: first?.[1] };
           if (name2 === void 0 || files?.length === 0) return OUTSIDE;
           const own = ownTypes.has(name2) && files?.includes(f.rel) !== false;
-          return { ...reading("self", receiver, own ? name2 : void 0, name2, true), files };
+          return { ...reading2("self", receiver, own ? name2 : void 0, name2, true), files };
         }
         const base3 = cls !== void 0 ? baseOf(cls) : void 0;
-        return base3 !== void 0 && ownTypes.has(base3) ? self(base3) : reading("foreign", receiver, void 0, base3);
+        return base3 !== void 0 && ownTypes.has(base3) ? self(base3) : reading2("foreign", receiver, void 0, base3);
       }
       if (family === "go" && goReceiverVar(e) === receiver) return self(e.parent);
       const d = e?.signature ? declaredType(e.signature, receiver) : void 0;
@@ -17635,7 +17635,7 @@ function createCallBinder(scan22, pairs, opts = {}) {
       if (d !== void 0 && ownTypes.has(d.type)) return self(d.type);
       const named2 = d === void 0 ? typeNamedLike(receiver) : void 0;
       if (named2) return self(named2);
-      return reading("foreign", receiver, void 0, d?.type ?? aliases.names.get(receiver)?.name ?? receiver, d === void 0 && namesType(receiver));
+      return reading2("foreign", receiver, void 0, d?.type ?? aliases.names.get(receiver)?.name ?? receiver, d === void 0 && namesType(receiver));
     };
     const resolve132 = (name2, how) => {
       const { shape, receiver, selfType, typeHint } = how;
@@ -18316,9 +18316,9 @@ function findSymbol(scan22, namePath, opts = {}) {
 }
 function resolveSymbolRef(scan22, ref2) {
   const byName = symbolsByNameFor(scan22);
-  for (const reading of symbolRefReadings(ref2)) {
-    const defs = (byName.get(reading.name) ?? []).filter((s) => !REFERENCE_KINDS5.has(s.kind) && refMatches(reading, s));
-    if (defs.length) return { reading, defs: defs.sort((a, b) => byStr(a.file, b.file) || a.line - b.line).map((s) => ({ ...s })) };
+  for (const reading2 of symbolRefReadings(ref2)) {
+    const defs = (byName.get(reading2.name) ?? []).filter((s) => !REFERENCE_KINDS5.has(s.kind) && refMatches(reading2, s));
+    if (defs.length) return { reading: reading2, defs: defs.sort((a, b) => byStr(a.file, b.file) || a.line - b.line).map((s) => ({ ...s })) };
   }
   return void 0;
 }
@@ -26057,9 +26057,9 @@ async function callTool(name2, args2, repo, progress, walkRepo = async (r) => ({
     const index = args2.recall === true ? buildCallerIndex(scan22, void 0, { recall: true }) : callerIndexFor(scan22);
     const sited = (e) => args2.withCaller === true ? withCallerIds(scan22, e) : e;
     if (lookup) {
-      const reading = resolveSymbolRef(scan22, lookup)?.reading;
-      const lspRef = reading ? formatSymbolRef(reading) : lookup;
-      const coverage2 = coverageFor(scan22, reading?.name ?? lookup, { calls: true });
+      const reading2 = resolveSymbolRef(scan22, lookup)?.reading;
+      const lspRef = reading2 ? formatSymbolRef(reading2) : lookup;
+      const coverage2 = coverageFor(scan22, reading2?.name ?? lookup, { calls: true });
       const found = lookupCallerEntry(index, lookup);
       const entry2 = found && sited(found);
       if (entry2) {
@@ -29730,9 +29730,9 @@ ${HELP}`);
           `no symbol named "${ref2}" in the index` + (named2 ? ` (${named2} call site(s) use the name; \`callers --raw ${ref2}\` lists them)` : "") + notIndexedNote(scan22, ref2)
         );
       }
-      const reading = resolveSymbolRef(scan22, ref2)?.reading;
-      const result = flags2.lsp ? await callersWithLsp(scan22, flags2.repo, reading ? formatSymbolRef(reading) : ref2, answer, { trustRepoConfig: flags2.trustLspConfig }) : answer;
-      const coverage2 = coverageFor(scan22, reading?.name ?? ref2, { calls: true });
+      const reading2 = resolveSymbolRef(scan22, ref2)?.reading;
+      const result = flags2.lsp ? await callersWithLsp(scan22, flags2.repo, reading2 ? formatSymbolRef(reading2) : ref2, answer, { trustRepoConfig: flags2.trustLspConfig }) : answer;
+      const coverage2 = coverageFor(scan22, reading2?.name ?? ref2, { calls: true });
       emit(JSON.stringify(coverage2 ? { ...result, coverage: coverage2 } : result, null, 2) + "\n", flags2.out);
     } else {
       const index = buildCallerIndex(scan22, void 0, { recall: flags2.recall });
@@ -32610,7 +32610,7 @@ function serialDate(serial, kind, date1904) {
   const time = iso.slice(11, iso.endsWith(":00.000Z") ? 16 : 19);
   return kind === "date" ? iso.slice(0, 10) : kind === "time" ? time : `${iso.slice(0, 10)} ${time}`;
 }
-function sheetRows(xml, shared, styles, budget) {
+function sheetRows(xml, shared2, styles, budget) {
   const table = { rows: [] };
   let row;
   let col = 0;
@@ -32639,7 +32639,7 @@ function sheetRows(xml, shared, styles, budget) {
       else if (n === "c" && row && value !== void 0) {
         let shown = value;
         const kind = styles.temporal[style];
-        if (type === "s") shown = value.trim() ? shared[Number(value)] ?? "" : "";
+        if (type === "s") shown = value.trim() ? shared2[Number(value)] ?? "" : "";
         else if (type === "b") shown = value === "1" ? "TRUE" : "FALSE";
         else if (kind && (type === void 0 || type === "n") && value.trim()) shown = serialDate(Number(value), kind, styles.date1904) ?? value;
         if (col < MAX_COLUMNS && shown && budget.take(shown.length)) {
@@ -32661,7 +32661,7 @@ function sheetRows(xml, shared, styles, budget) {
 function spreadsheetText(zip, workbookPart, budget) {
   const rels = relationships(zip, workbookPart);
   const stringsPart = relatedPart(rels, "sharedStrings");
-  const shared = sharedStrings(stringsPart ? zip.text(stringsPart) : void 0);
+  const shared2 = sharedStrings(stringsPart ? zip.text(stringsPart) : void 0);
   const stylesPart = relatedPart(rels, "styles");
   const styles = { temporal: cellTemporals(stylesPart ? zip.text(stylesPart) : void 0), date1904: false };
   const sheets = [];
@@ -32678,7 +32678,7 @@ function spreadsheetText(zip, workbookPart, budget) {
     if (budget.spent) break;
     const part = rels.get(sheet.id)?.target;
     const xml = part ? zip.text(part) : void 0;
-    const table = xml ? markdownTable(sheetRows(xml, shared, styles, budget), budget) : "";
+    const table = xml ? markdownTable(sheetRows(xml, shared2, styles, budget), budget) : "";
     if (table) blocks.push(`## ${sheet.name}
 
 ${table}`);
@@ -43854,6 +43854,46 @@ init_retry();
 init_text2();
 init_trim();
 init_shared();
+function forgeKind(host, opts = {}) {
+  return opts.kind ?? hostForgeKind(host);
+}
+function apiBase(ref2, opts = {}) {
+  if (opts.apiBase) return trimTrailing(opts.apiBase, "/");
+  const host = normalizeForgeHost(typeof ref2 === "string" ? ref2 : ref2.host);
+  const kind = forgeKind(host, opts);
+  const scheme = typeof ref2 !== "string" && host.includes(":") && ref2.webUrl?.startsWith("http://") ? "http" : "https";
+  if (kind === "github") return host === "github.com" ? "https://api.github.com" : `${scheme}://${host}/api/v3`;
+  if (kind === "gitlab") return `${scheme}://${host}/api/v4`;
+  return `${scheme}://${host}/api/v1`;
+}
+var TOKEN_HOSTS = {
+  github: ["github.com", "api.github.com"],
+  gitlab: ["gitlab.com"],
+  gitea: []
+};
+function tokenHostAllowed(kind, host) {
+  const h = normalizeForgeHost(host);
+  return TOKEN_HOSTS[kind].includes(h) || configuredForgeHosts().get(h) === kind;
+}
+var TOKEN_VARS = {
+  github: ["GITHUB_TOKEN", "GH_TOKEN"],
+  gitlab: ["GITLAB_TOKEN"],
+  gitea: ["GITEA_TOKEN"]
+};
+function forgeToken(kind) {
+  const own = env(TOKEN_VARS[kind][0]);
+  if (own) return { value: own, name: envName(TOKEN_VARS[kind][0]) };
+  for (const name2 of TOKEN_VARS[kind]) {
+    const value = process.env[name2]?.trim();
+    if (value) return { value, name: name2 };
+  }
+  return void 0;
+}
+function forgeAuthHeaders(kind, host) {
+  const t = forgeToken(kind);
+  if (!t || host !== void 0 && !tokenHostAllowed(kind, host)) return {};
+  return { authorization: kind === "gitea" ? `token ${t.value}` : `Bearer ${t.value}` };
+}
 var MAX_BODY_BYTES = 4 * 1024 * 1024;
 init_fetch();
 init_trim();
@@ -45521,15 +45561,17 @@ function isOwnClone(dir) {
 function holdsWork(dir) {
   const own = [`--git-dir=${join37(dir, ".git")}`, `--work-tree=${dir}`];
   const status = sh2("git", [...own, "status", "--porcelain", "--", dir, `:(exclude)${join37(dir, CACHE_DIR_NAME)}`], { timeoutMs: 6e4 });
-  return status.ok && status.stdout.trim() !== "" || holdsCommits(dir);
+  if (!status.ok) return existsSync15(join37(dir, ".git", "HEAD"));
+  return status.stdout.trim() !== "" || holdsCommits(dir);
 }
 function holdsCommits(dir) {
   const git = join37(dir, ".git");
   const cloned = existsSync15(join37(git, "logs", "HEAD")) && /^\S+ (\S+) .*\tclone:/.exec(readFileSync25(join37(git, "logs", "HEAD"), "utf8"))?.[1];
-  const fetched = [...existsSync15(join37(git, "FETCH_HEAD")) ? ["FETCH_HEAD"] : [], ...cloned ? [cloned] : []];
+  const head = statSync15(join37(git, "FETCH_HEAD"), { throwIfNoEntry: false });
+  const fetched = [...head?.size ? ["FETCH_HEAD"] : [], ...cloned ? [cloned] : []];
   const mine = ["HEAD", "--branches", ...existsSync15(join37(git, "refs", "stash")) ? ["refs/stash"] : []];
   const r = sh2("git", [`--git-dir=${git}`, "rev-list", "--max-count=1", ...mine, "--not", "--remotes", ...fetched, "--"], { timeoutMs: 6e4 });
-  return r.ok && r.stdout.trim() !== "";
+  return !r.ok || r.stdout.trim() !== "";
 }
 async function ensureRepoClone(ref2, opts = {}) {
   if (ref2.isLocal) return ensureClone(ref2, opts);
@@ -45550,6 +45592,19 @@ import { join as join40 } from "path";
 
 // src/util.ts
 import "child_process";
+function shared(pending, key, work) {
+  let run3 = pending.get(key);
+  if (!run3) {
+    run3 = work().finally(() => pending.delete(key));
+    pending.set(key, run3);
+  }
+  return run3;
+}
+function clip2(s, max) {
+  if (s.length <= max) return s;
+  return s.slice(0, max) + `
+\u2026 [truncated ${s.length - max} chars]`;
+}
 var CHANGE_WORD = /^(introduc(e|ed|ing|tion)|add(ed|ing)?|creat(e|ed)|appear(ed)?|chang(e|ed|ing)|remov(e|ed|ing)|delet(e|ed)|renam(e|ed)|deprecat(e|ed)|first|commit(s|ted)?|versions?|releases?|released)$/i;
 function topicWords(words) {
   const topical = words.filter((w) => !CHANGE_WORD.test(w));
@@ -45565,12 +45620,11 @@ function looksLikeTestFile(rel2) {
 function walkDetailed(root, opts = {}) {
   const res = walk(root, {
     maxFileBytes: opts.maxFileBytes ?? LIMITS.maxFileBytes,
-    maxFiles: opts.maxFiles ?? LIMITS.maxFiles
+    maxFiles: opts.maxFiles ?? LIMITS.maxFiles,
+    // Left out before the cap counts them, as the index does it.
+    isOutput: (rel2) => rel2 === CACHE_DIR_NAME || rel2.startsWith(`${CACHE_DIR_NAME}/`)
   });
-  return {
-    files: res.files.filter((f) => f.rel !== ".ultradoc" && !f.rel.startsWith(".ultradoc/")),
-    truncated: res.capped
-  };
+  return { files: res.files, truncated: res.capped };
 }
 function walk2(root, opts = {}) {
   return walkDetailed(root, opts).files;
@@ -45631,6 +45685,7 @@ var KNOWN_DOC_HOST = /readthedocs\.(io|org)|\.gitbook\.io|mintlify|docusaurus|\.
 var HOSTED = /\.github\.io|\.netlify\.app|\.vercel\.app|\.pages\.dev/i;
 var DOC_SUBDOMAIN = /^https?:\/\/docs?\./i;
 var DOC_PATH = /(^|\/)(docs?|documentation|guide|guides|manual|handbook|reference|learn)(\/|$|#|\?)/i;
+var PICTURE = /\.(svg|png|jpe?g|gif|webp)([?#]|$)|\/badges?\b|\/\/(img\.)?shields\.io\//i;
 var URL_RE = /https?:\/\/[^\s)"'<>`\]]+/g;
 function scoreDocUrl(url, context2) {
   let s = 0;
@@ -45653,14 +45708,14 @@ function discoverDocsUrl(repoDir, docFiles, configFiles, projectNames = []) {
   const related = (url) => names.some((n) => url.toLowerCase().includes(n));
   const add2 = (url, context2, bonus = 0) => {
     const u = clean2(url);
-    if (!/^https?:\/\//.test(u)) return;
+    if (!/^https?:\/\//.test(u) || PICTURE.test(u)) return;
     candidates2.push({ url: u, score: scoreDocUrl(u, context2) + bonus + (related(u) ? 3 : 0) });
   };
   const readme = docFiles.find((f) => /^readme(\.|$)/i.test(f)) ?? docFiles.find((f) => /(^|\/)readme\./i.test(f));
   if (readme) {
     const text = readText(join39(repoDir, readme)).slice(0, 4e4);
     let m;
-    const link = /\[([^\]]*)\]\((https?:\/\/[^)\s]+)[^)]*\)/g;
+    const link = /\[(!\[[^\]]*\]\([^)]*\)|[^\]]*)\]\((https?:\/\/[^)\s]+)[^)]*\)/g;
     while (m = link.exec(text)) add2(m[2], m[1]);
     for (const line2 of text.split("\n")) {
       if (!/\b(doc|documentation|guide|manual|reference)\b/i.test(line2)) continue;
@@ -45847,15 +45902,18 @@ function loadIndex(root) {
     return void 0;
   }
 }
-function treeChangedSince(root, index) {
+function treeChangedSince(root, index, maxFiles) {
   const built = Date.parse(index.builtAt);
-  const files = walk2(root);
+  const files = walk2(root, { maxFiles });
+  const present = new Set(files.map((f) => f.rel));
+  const gone = (rel2) => !present.has(rel2);
+  if (index.docFiles.some(gone) || index.configFiles.some(gone) || index.symbols.some((s) => gone(s.file))) return true;
   return files.length !== index.fileCount || files.some((f) => (statSync16(f.abs, { throwIfNoEntry: false })?.ctimeMs ?? Infinity) > built);
 }
 function ensureIndex(root, slug, opts = {}) {
   if (!opts.refresh) {
     const existing = loadIndex(root);
-    if (existing && !(slug.startsWith("local-") && treeChangedSince(root, existing))) return existing;
+    if (existing && !(slug.startsWith("local-") && treeChangedSince(root, existing, opts.maxFiles))) return existing;
   }
   return buildIndex(root, slug, { maxFiles: opts.maxFiles, project: opts.project });
 }
@@ -46112,7 +46170,15 @@ function excerptsFromText(text, url, title, source2, question, perSource) {
 }
 
 // src/providers/shared.ts
-function ghAuthHeaders() {
+var onGithubCom = (host) => /(^|\.)github\.com$/i.test(host);
+function githubApi(ref2) {
+  return onGithubCom(ref2.host) ? "https://api.github.com" : apiBase(ref2, { kind: "github" });
+}
+function ghHostArgs(host) {
+  return onGithubCom(host) ? [] : ["--hostname", host];
+}
+function ghAuthHeaders(host) {
+  if (!onGithubCom(host)) return forgeAuthHeaders("github", host);
   const token = process.env.GITHUB_TOKEN?.trim();
   return token ? { authorization: `Bearer ${token}` } : {};
 }
@@ -46239,7 +46305,13 @@ function commitUrl(ref2, sha2) {
 
 // src/index/excerpt.ts
 var MAX_EXCERPT_LINES = 30;
+var MAX_EXCERPT_CHARS = 12e3;
 var EXCERPT_PAD = 8;
+function boundedExcerpt(lines, start2, end, anchor = start2) {
+  const whole = lines.slice(start2 - 1, end).join("\n");
+  if (whole.length <= MAX_EXCERPT_CHARS) return { start: start2, snippet: whole };
+  return { start: anchor, snippet: clip2(lines.slice(anchor - 1, end).join("\n"), MAX_EXCERPT_CHARS) };
+}
 function expandWindow(lines, start2, end, anchor) {
   const blank2 = (n) => /^\s*$/.test(lines[n - 1] ?? "");
   let s = Math.max(1, start2);
@@ -46279,14 +46351,15 @@ function symbolsByFile(symbols) {
   return byFile;
 }
 function codeItem(args2) {
-  const { ref: ref2, index, rel: rel2, lines, start: start2, end, label, score, meta } = args2;
+  const { ref: ref2, index, rel: rel2, lines, end, label, score, meta } = args2;
+  const { start: start2, snippet } = boundedExcerpt(lines, args2.start, end, args2.anchor);
   return {
     source: "code",
     title: `${rel2} \u2014 ${label}`,
     ref: rel2,
     location: `${rel2}:${start2}-${end}`,
     score: Number(score.toFixed(3)),
-    snippet: lines.slice(start2 - 1, end).join("\n"),
+    snippet,
     url: fileUrl(ref2, index.commit, rel2, { start: start2, end }),
     ...meta ? { meta } : {}
   };
@@ -46620,6 +46693,7 @@ function searchCode(root, ref2, index, question, perSource, scope) {
           lines,
           start: win.start,
           end: win.end,
+          anchor: win.anchor,
           label,
           score,
           meta: {
@@ -46667,6 +46741,7 @@ function searchCode(root, ref2, index, question, perSource, scope) {
           lines,
           start: w.start,
           end: w.end,
+          anchor,
           label: `rare-term match (${kw})`,
           score: f.score,
           meta: { matchedKeywords: [...f.fh.matchedKw], pinnedRareTerm: kw }
@@ -46691,7 +46766,7 @@ function codeExcerptWindows(lines, matcher, sym, fh, callLines, fileSyms = []) {
     const region = regionsFor(fh, matcher).sort((a, b) => b.kwCount - a.kwCount || a.start - b.start)[0];
     const w = expandWindow(lines, region.start, region.end, region.anchor);
     const host = enclosingSymbol2(fileSyms, region.anchor);
-    primary = { start: w.start, end: w.end, label: host ? `in ${symbolLabel(host)}` : "match" };
+    primary = { start: w.start, end: w.end, anchor: region.anchor, label: host ? `in ${symbolLabel(host)}` : "match" };
   } else {
     primary = { start: 1, end: Math.min(lines.length, 20), label: "match" };
   }
@@ -46712,12 +46787,15 @@ function codeExcerptWindows(lines, matcher, sym, fh, callLines, fileSyms = []) {
 }
 
 // src/index/semantic/qdrant.ts
+import { createHash as createHash6 } from "crypto";
 import { existsSync as existsSync18, readFileSync as readFileSync28, writeFileSync as writeFileSync9, mkdirSync as mkdirSync12 } from "fs";
 import { join as join44, dirname as dirname11 } from "path";
 var QDRANT = (process.env.ULTRADOC_QDRANT || "http://localhost:6333").replace(/\/$/, "");
 var OLLAMA = (process.env.ULTRADOC_OLLAMA || "http://localhost:11434").replace(/\/$/, "");
-var EMBED_MODEL = process.env.ULTRADOC_EMBED_MODEL || "nomic-embed-text";
+var DEFAULT_EMBED_MODEL = "nomic-embed-text";
+var EMBED_MODEL = process.env.ULTRADOC_EMBED_MODEL || DEFAULT_EMBED_MODEL;
 var MAX_CHUNKS = LIMITS.embedChunks;
+var SNIPPET_CHARS = 1500;
 function chunkText(rel2, content, isDoc3, opts = {}) {
   const win = opts.windowLines ?? 60;
   const overlap = opts.overlap ?? 12;
@@ -46767,8 +46845,8 @@ async function embedOneChunk(text) {
   const v = await embedOne(text, { base: OLLAMA, model: EMBED_MODEL });
   return v && v.length ? v : null;
 }
-function collectionName(slug) {
-  return "ultradoc_" + slug.replace(/[^a-z0-9_]/gi, "_").slice(0, 60);
+function collectionName(slug, repoDir) {
+  return `ultradoc_${slug.replace(/[^a-z0-9_]/gi, "_").slice(0, 60)}_${createHash6("sha256").update(repoDir).digest("hex").slice(0, 12)}`;
 }
 function markerPath(repoDir) {
   return join44(repoDir, ".ultradoc", "semantic.json");
@@ -46777,14 +46855,17 @@ async function collectionExists(name2) {
   const r = await httpJson("GET", `${QDRANT}/collections/${name2}`);
   return r.ok && r.data?.result?.status !== void 0;
 }
+var building = /* @__PURE__ */ new Map();
 async function buildIfNeeded(ctx) {
-  const name2 = collectionName(ctx.repoRef.slug);
+  const name2 = collectionName(ctx.repoRef.slug, ctx.repoDir);
   const marker = markerPath(ctx.repoDir);
   const commit = ctx.index.commit ?? "HEAD";
+  let earlier;
   if (existsSync18(marker)) {
     try {
       const m = JSON.parse(readFileSync28(marker, "utf8"));
-      if (m.collection === name2 && m.commit === commit && await collectionExists(name2)) {
+      if (typeof m.collection === "string" && m.collection.startsWith("ultradoc_") && m.collection !== name2) earlier = m.collection;
+      if (m.collection === name2 && m.commit === commit && (m.model ?? DEFAULT_EMBED_MODEL) === EMBED_MODEL && await collectionExists(name2)) {
         return { name: name2, notes: [] };
       }
     } catch {
@@ -46822,6 +46903,7 @@ async function buildIfNeeded(ctx) {
   if (!dim) return { error: `embedding failed (is the '${EMBED_MODEL}' model pulled in Ollama?)` };
   const failed2 = vectors.filter((v) => !v).length;
   await httpJson("DELETE", `${QDRANT}/collections/${name2}`);
+  if (earlier) await httpJson("DELETE", `${QDRANT}/collections/${encodeURIComponent(earlier)}`);
   const create = await httpJson("PUT", `${QDRANT}/collections/${name2}`, {
     vectors: { size: dim, distance: "Cosine" }
   });
@@ -46837,7 +46919,7 @@ async function buildIfNeeded(ctx) {
     const vector = vectors[i2];
     if (!vector) continue;
     const c2 = chunks[i2];
-    points.push({ id: i2 + 1, vector, payload: { rel: c2.rel, start: c2.start, end: c2.end, isDoc: c2.isDoc, snippet: c2.text.slice(0, 1500) } });
+    points.push({ id: i2 + 1, vector, payload: { rel: c2.rel, start: c2.start, end: c2.end, isDoc: c2.isDoc, snippet: c2.text.slice(0, SNIPPET_CHARS) } });
     if (points.length >= 64 && !await flush()) return { error: "failed to upsert vectors to Qdrant" };
   }
   if (!await flush()) return { error: "failed to upsert vectors to Qdrant" };
@@ -46848,7 +46930,7 @@ async function buildIfNeeded(ctx) {
   if (!tooHollow) {
     try {
       mkdirSync12(dirname11(marker), { recursive: true });
-      writeFileSync9(marker, JSON.stringify({ collection: name2, commit, chunks: chunks.length, dim }));
+      writeFileSync9(marker, JSON.stringify({ collection: name2, commit, model: EMBED_MODEL, chunks: chunks.length, dim }));
     } catch {
     }
   }
@@ -46862,7 +46944,7 @@ async function qdrantSearch(ctx) {
   });
   if (!await reachable(QDRANT)) return fallbackNote(`Qdrant not reachable at ${QDRANT} \u2014 run \`ultradoc semantic up\``);
   if (!await reachable(OLLAMA, "/api/tags")) return fallbackNote(`Ollama not reachable at ${OLLAMA}`);
-  const built = await buildIfNeeded(ctx);
+  const built = await shared(building, ctx.repoDir, () => buildIfNeeded(ctx));
   if ("error" in built) return fallbackNote(built.error);
   const buildNotes = built.notes;
   const qv = await embedOneChunk(ctx.options.question);
@@ -46875,6 +46957,7 @@ async function qdrantSearch(ctx) {
   if (!res.ok) return fallbackNote(`Qdrant search failed (${res.status})`);
   const items = (res.data?.result ?? []).map((hit) => {
     const p = hit.payload ?? {};
+    const lines = readText(join44(ctx.repoDir, String(p.rel)))?.split(/\r?\n/);
     const loc = `${p.rel}:${p.start}-${p.end}`;
     return {
       source: "code",
@@ -46882,7 +46965,7 @@ async function qdrantSearch(ctx) {
       ref: p.rel,
       location: loc,
       score: Number((hit.score ?? 0).toFixed(4)),
-      snippet: p.snippet ?? "",
+      snippet: lines ? clip2(lines.slice(p.start - 1, p.end).join("\n"), SNIPPET_CHARS) : p.snippet ?? "",
       url: fileUrl(ctx.repoRef, ctx.index.commit, String(p.rel), { start: p.start, end: p.end }),
       meta: { semantic: true }
     };
@@ -46891,7 +46974,7 @@ async function qdrantSearch(ctx) {
 }
 
 // src/index/semantic/model.ts
-import { createHash as createHash6 } from "crypto";
+import { createHash as createHash8 } from "crypto";
 import { existsSync as existsSync19, mkdirSync as mkdirSync13, writeFileSync as writeFileSync10 } from "fs";
 import { join as join45 } from "path";
 var MODELS_DIR = "models";
@@ -46922,7 +47005,7 @@ async function pullStaticModel(opts = {}) {
     return { ok: false, status: "failed", path, message: `ultradoc semantic: could not fetch the embedding model from ${target.url} (HTTP ${res.status}).` };
   }
   if (target.sha256) {
-    const got = createHash6("sha256").update(res.body).digest("hex");
+    const got = createHash8("sha256").update(res.body).digest("hex");
     if (got !== target.sha256) {
       return {
         ok: false,
@@ -46947,7 +47030,8 @@ function staticEncoder() {
   if (!model) return void 0;
   return {
     tier: "static",
-    buildIndex: async (scan3) => buildEmbeddingIndex(scan3, model),
+    modelId: model.modelId,
+    buildIndex: async (scan3, previous) => buildEmbeddingIndex(scan3, model, { previous }),
     encodeQuery: async (query4) => encode(model, query4),
     describe: () => `Semantic search via the local static model (${model.modelId}, no service). It matches symbol names, signatures and file summaries \u2014 not implementation prose. For a "why is it designed this way" question, run \`ultradoc semantic up\` and re-ask: the Docker tier embeds the actual code and docs.`
   };
@@ -46956,9 +47040,11 @@ async function endpointEncoder() {
   const base3 = resolveEmbedEndpoint();
   if (!base3) return void 0;
   if (!await probeEndpoint(base3)) return void 0;
+  const modelId = await endpointModelId();
   return {
     tier: "endpoint",
-    buildIndex: async (scan3) => buildEndpointIndex(scan3),
+    modelId,
+    buildIndex: async (scan3, previous) => buildEndpointIndex(scan3, { modelId, previous }),
     encodeQuery: async (query4) => encodeQueryViaEndpoint(query4),
     describe: () => `Semantic search via the embedding endpoint at ${base3}. It matches symbol names, signatures and file summaries \u2014 not implementation prose.`
   };
@@ -46976,11 +47062,16 @@ function artifactPath(repoDir) {
 function markerPath2(repoDir) {
   return join46(repoDir, CACHE_DIR_NAME, "embeddings.json");
 }
+function treeOf(ctx) {
+  return { commit: ctx.index.commit ?? "HEAD", ...ctx.repoRef.slug.startsWith("local-") ? { builtAt: ctx.index.builtAt } : {} };
+}
 function loadPersisted(ctx, enc) {
   try {
     const marker = JSON.parse(readFileSync29(markerPath2(ctx.repoDir), "utf8"));
-    if (marker.tier !== enc.tier || marker.commit !== (ctx.index.commit ?? "HEAD")) return void 0;
-    return deserializeEmbeddings(readFileSync29(artifactPath(ctx.repoDir)));
+    if (marker.tier !== enc.tier) return void 0;
+    const index = deserializeEmbeddings(readFileSync29(artifactPath(ctx.repoDir)));
+    const tree = treeOf(ctx);
+    return index.modelId === enc.modelId ? { index, fresh: marker.commit === tree.commit && marker.builtAt === tree.builtAt } : void 0;
   } catch {
     return void 0;
   }
@@ -46989,7 +47080,7 @@ function persist(ctx, enc, index) {
   try {
     mkdirSync14(dirname12(artifactPath(ctx.repoDir)), { recursive: true });
     writeFileSync11(artifactPath(ctx.repoDir), serializeEmbeddings(index));
-    writeFileSync11(markerPath2(ctx.repoDir), JSON.stringify({ commit: ctx.index.commit ?? "HEAD", tier: enc.tier, modelId: index.modelId }));
+    writeFileSync11(markerPath2(ctx.repoDir), JSON.stringify({ ...treeOf(ctx), tier: enc.tier, modelId: index.modelId }));
   } catch {
   }
 }
@@ -47004,16 +47095,20 @@ function rankRecords(index, queryVec, limit) {
   const seen = /* @__PURE__ */ new Set();
   return scored.filter((s) => !seen.has(s.file) && seen.add(s.file)).slice(0, limit);
 }
+var building2 = /* @__PURE__ */ new Map();
 async function vectorSearch(ctx, enc) {
   const notes = [];
-  const scan3 = repoScan(ctx.repoDir);
-  let index = loadPersisted(ctx, enc);
-  if (!index) {
-    index = await enc.buildIndex(scan3);
+  const stored = loadPersisted(ctx, enc);
+  let index = stored?.index;
+  if (!index || !stored?.fresh) {
+    index = await shared(building2, JSON.stringify([ctx.repoDir, enc.tier, enc.modelId, treeOf(ctx)]), async () => {
+      const built = await enc.buildIndex(repoScan(ctx.repoDir), stored?.index);
+      if (built.records.length) persist(ctx, enc, built);
+      return built;
+    });
     if (!index.records.length) {
       return { available: false, items: [], notes: ["Semantic mode unavailable (nothing embeddable in this repo); used Tier-1 lexical + structural search."] };
     }
-    persist(ctx, enc, index);
   }
   const queryVec = await enc.encodeQuery(ctx.options.question);
   const hits = rankRecords(index, queryVec, ctx.options.perSource);
@@ -47059,24 +47154,35 @@ var unavailable = (why) => ({
   items: [],
   notes: [`Semantic mode unavailable (${why}); used Tier-1 lexical + structural search.`]
 });
+async function vectorTier(ctx, tier, encoder, failures) {
+  try {
+    const enc = await encoder();
+    return enc && await vectorSearch(ctx, enc);
+  } catch (e) {
+    failures.push(`the ${tier} tier failed: ${e.message}`);
+    return void 0;
+  }
+}
 async function semanticSearch(ctx) {
   const tier = ctx.options.semanticTier ?? "auto";
   if (tier === "off") return unavailable("--semantic-tier off");
+  const failures = [];
+  const withFailures = (res) => ({ ...res, notes: [...failures.map((f) => `Semantic: ${f}`), ...res.notes] });
   if (tier === "endpoint" || tier === "auto") {
-    const enc = await endpointEncoder();
-    if (enc) return vectorSearch(ctx, enc);
-    if (tier === "endpoint") return unavailable("no embedding endpoint reachable (set CODEINDEX_EMBED_ENDPOINT)");
+    const res = await vectorTier(ctx, "endpoint", endpointEncoder, failures);
+    if (res) return res;
+    if (tier === "endpoint") return unavailable(failures[0] ?? "no embedding endpoint reachable (set CODEINDEX_EMBED_ENDPOINT)");
   }
   if (tier === "static" || tier === "auto") {
-    const enc = staticEncoder();
-    if (enc) return vectorSearch(ctx, enc);
-    if (tier === "static") return unavailable(`no local embedding model \u2014 ${staticModelHint()}`);
+    const res = await vectorTier(ctx, "static", staticEncoder, failures);
+    if (res) return withFailures(res);
+    if (tier === "static") return unavailable(failures[0] ?? `no local embedding model \u2014 ${staticModelHint()}`);
   }
   if (tier === "docker" || tier === "auto") {
     const res = await qdrantSearch(ctx);
-    if (res.available || tier === "docker") return res;
+    if (res.available || tier === "docker") return withFailures(res);
   }
-  return unavailable(`no backend available \u2014 ${staticModelHint()}, or run \`ultradoc semantic up\` for the Docker tier`);
+  return unavailable([...failures, `no backend available \u2014 ${staticModelHint()}, or run \`ultradoc semantic up\` for the Docker tier`].join("; "));
 }
 
 // src/sources/code.ts
@@ -47132,8 +47238,8 @@ async function codeSource(ctx) {
 import { join as join48 } from "path";
 
 // src/sources/page-cache.ts
-import { createHash as createHash8 } from "crypto";
-import { existsSync as existsSync21, mkdirSync as mkdirSync15, readFileSync as readFileSync30, rmSync as rmSync10, statSync as statSync18, writeFileSync as writeFileSync12 } from "fs";
+import { createHash as createHash9 } from "crypto";
+import { mkdirSync as mkdirSync15, readFileSync as readFileSync30, rmSync as rmSync10, statSync as statSync18, writeFileSync as writeFileSync12 } from "fs";
 import { join as join47 } from "path";
 
 // src/sources/firecrawl.ts
@@ -47143,7 +47249,7 @@ var EXTRACTOR_NATIVE = "native";
 // src/sources/page-cache.ts
 var CACHE_GEN = "v3";
 function pageCacheFile(dir, url, extractor) {
-  const hash = createHash8("sha256").update(url).digest("hex").slice(0, 12);
+  const hash = createHash9("sha256").update(url).digest("hex").slice(0, 12);
   return join47(dir, `${url.replace(/[^a-z0-9]+/gi, "_").slice(0, 100)}-${hash}.${CACHE_GEN}-${extractor}.txt`);
 }
 var PAGES_DIR = "pages";
@@ -47164,24 +47270,35 @@ async function plannedExtractor(opts = {}) {
   if (!base3) return EXTRACTOR_NATIVE;
   return await probeFirecrawl(base3) ? EXTRACTOR_FIRECRAWL : EXTRACTOR_NATIVE;
 }
+var DOCUMENT_READERS = [.../* @__PURE__ */ new Set([...PDF_EXTRACTORS, ...DOC_EXTRACTORS])].filter((id) => id !== EXTRACTOR_FIRECRAWL && id !== EXTRACTOR_NATIVE);
+function storedPage(dir, url, planned) {
+  return [planned, ...DOCUMENT_READERS].map((extractor) => {
+    const file = pageCacheFile(dir, url, extractor);
+    return { file, extractor, at: statSync18(file, { throwIfNoEntry: false })?.mtimeMs ?? 0 };
+  }).filter((copy) => copy.at).sort((a, b) => b.at - a.at)[0];
+}
 async function cachedPageText(dir, url, opts = {}) {
   const planned = await plannedExtractor(opts);
-  const file = pageCacheFile(dir, url, planned);
+  return shared(reading, pageCacheFile(dir, url, planned), () => readPage(dir, url, planned, opts));
+}
+var reading = /* @__PURE__ */ new Map();
+async function readPage(dir, url, planned, opts) {
+  let stored;
   let cached;
-  let fresh2 = false;
   try {
-    if (existsSync21(file)) {
-      cached = readFileSync30(file, "utf8");
-      fresh2 = Date.now() - statSync18(file).mtimeMs < extdocsTtlMs();
-    }
+    stored = storedPage(dir, url, planned);
+    if (stored) cached = readFileSync30(stored.file, "utf8");
   } catch {
   }
-  const about = cached === void 0 ? void 0 : storedNote(file);
-  if (cached !== void 0 && fresh2) return { text: cached, extractor: asExtractor(planned), finalUrl: url, status: 200, ...about ? { note: about } : {} };
+  const extractor = asExtractor(stored?.extractor ?? planned);
+  const fresh2 = !!stored && Date.now() - stored.at < extdocsTtlMs();
+  const about = stored && cached !== void 0 ? storedNote(stored.file) : void 0;
+  if (cached !== void 0 && fresh2) return { text: cached, extractor, finalUrl: url, status: 200, ...about ? { note: about } : {} };
   const res = await fetchAndExtract(url, opts);
-  if (res.text) {
-    const actual = res.extractor ?? EXTRACTOR_NATIVE;
-    const out2 = actual === planned ? file : pageCacheFile(dir, url, actual);
+  const door = res.obstacle && res.obstacle.kind !== "paywall";
+  const replaced = door && cached !== void 0 && about !== res.note;
+  if (res.text && !replaced) {
+    const out2 = pageCacheFile(dir, url, res.extractor ?? EXTRACTOR_NATIVE);
     try {
       mkdirSync15(dir, { recursive: true });
       writeFileSync12(out2, res.text);
@@ -47192,8 +47309,8 @@ async function cachedPageText(dir, url, opts = {}) {
     return res;
   }
   if (cached !== void 0) {
-    const note = [`served a stale cached copy of ${url} (refetch failed)`, about].filter(Boolean).join(". ");
-    return { text: cached, extractor: asExtractor(planned), finalUrl: url, status: 200, note };
+    const note = [`served a stale cached copy of ${url} (refetch failed)`, ...replaced ? [res.note] : [], about].filter(Boolean).join(". ");
+    return { text: cached, extractor, finalUrl: url, status: 200, note };
   }
   return res;
 }
@@ -47233,17 +47350,17 @@ async function docsSource(ctx) {
   }
   scored.sort((a, b) => b.score - a.score || a.rel.localeCompare(b.rel));
   for (const d of scored.slice(0, ctx.options.perSource)) {
-    const start2 = Math.max(0, d.anchor - 4);
     const end = Math.min(d.lines.length, d.anchor + 14);
+    const { start: start2, snippet } = boundedExcerpt(d.lines, Math.max(1, d.anchor - 3), end, d.anchor + 1);
     const heading = /\.(md|mdx)$/i.test(d.rel) ? nearestHeading(d.lines, d.anchor) : void 0;
     items.push({
       source: "docs",
       title: heading ? `${d.rel} \xA7 ${heading} (in-repo docs)` : `${d.rel} (in-repo docs)`,
       ref: d.rel,
-      location: `${d.rel}:${start2 + 1}-${end}`,
+      location: `${d.rel}:${start2}-${end}`,
       score: Number(d.score.toFixed(3)),
-      snippet: d.lines.slice(start2, end).join("\n"),
-      url: fileUrl(ctx.repoRef, ctx.index.commit, d.rel, { start: start2 + 1, end }),
+      snippet,
+      url: fileUrl(ctx.repoRef, ctx.index.commit, d.rel, { start: start2, end }),
       meta: heading ? { heading } : void 0
     });
   }
@@ -47268,15 +47385,33 @@ async function docsSource(ctx) {
 import { join as join49 } from "path";
 var CHANGELOG_RE = /(^|\/)(changelog|changes|history|news|releases?)(\.[a-z0-9]+)?$/i;
 var VERSION_HEADING_RE = /^(#{1,4}\s*\[?v?\d+\.\d+|v?\d+\.\d+(\.\d+)?\s*[/(—-])/;
+var NAMED_HEADING_RE = /^#{1,4}\s*([a-z@][\w@/.-]*)\s+\[?v?\d+\.\d+/i;
+var VERSION_LINE_RE = /^(?:([a-z@][\w@/.-]*)\s+)?\[?v?\d+\.\d+[\w.+-]*\]?\s*(?:[-–—(/:,|].*)?$/i;
+var RULE_RE = /^([=\-~^*])\1{2,}\s*$/;
+var UNRELEASED_RE = /^(#{1,4}\s*)?\[?unreleased(\]|\s*[-–—(:]|\s*#*\s*$)/i;
+function versionAt(lines, i2, own) {
+  const line2 = lines[i2];
+  const underlined = RULE_RE.test(lines[i2 + 1] ?? "");
+  if (UNRELEASED_RE.test(line2) && (underlined || line2.startsWith("#"))) return "Unreleased";
+  if (!VERSION_HEADING_RE.test(line2)) {
+    const named2 = NAMED_HEADING_RE.exec(line2) ?? (underlined ? VERSION_LINE_RE.exec(line2) : null);
+    if (!named2) return void 0;
+    const name2 = named2[1]?.toLowerCase() ?? "";
+    if (name2 && name2 !== "version" && name2 !== "release" && name2 !== (own.name ??= name2)) return void 0;
+  }
+  own.name ??= "";
+  return /v?(\d+\.\d+[^\s\])/(—-]*(?:-[a-z][\w.-]*)?)/i.exec(line2)?.[1] ?? line2.trim().slice(0, 20);
+}
 function changelogSections(file, content) {
   const lines = content.split(/\r?\n/);
+  const own = {};
   const sections = [];
   let cur;
   for (let i2 = 0; i2 < lines.length; i2++) {
     const line2 = lines[i2];
-    if (VERSION_HEADING_RE.test(line2)) {
+    const version = versionAt(lines, i2, own);
+    if (version !== void 0) {
       if (cur) sections.push(cur);
-      const version = /v?(\d+\.\d+[^\s\])/(—-]*(?:-[a-z][\w.-]*)?)/i.exec(line2)?.[1] ?? line2.trim().slice(0, 20);
       cur = { file, version, start: i2 + 1, lines: [line2] };
     } else if (cur) {
       cur.lines.push(line2);
@@ -47322,13 +47457,13 @@ async function githubReleases(ctx, kws) {
   let body2;
   const perPage = LIMITS.releasesFetched;
   if (have2("gh")) {
-    const res = sh2("gh", ["api", `repos/${ref2.owner}/${ref2.repo}/releases?per_page=${perPage}`]);
+    const res = sh2("gh", ["api", ...ghHostArgs(ref2.host), `repos/${ref2.owner}/${ref2.repo}/releases?per_page=${perPage}`]);
     if (res.ok) body2 = res.stdout;
   }
   if (!body2) {
-    const r = await httpGet(`https://api.github.com/repos/${ref2.owner}/${ref2.repo}/releases?per_page=${perPage}`, {
+    const r = await httpGet(`${githubApi(ref2)}/repos/${ref2.owner}/${ref2.repo}/releases?per_page=${perPage}`, {
       accept: "application/vnd.github+json",
-      headers: ghAuthHeaders(),
+      headers: ghAuthHeaders(ref2.host),
       retries: 2
     });
     if (!r.ok) {
@@ -47424,7 +47559,7 @@ async function releasesSource(ctx) {
 }
 
 // src/sources/history.ts
-import { existsSync as existsSync23, readFileSync as readFileSync31 } from "fs";
+import { existsSync as existsSync21, readFileSync as readFileSync31 } from "fs";
 import { resolve as resolve13 } from "path";
 function looksLikeIdentifier(kw) {
   return /[A-Z_.]/.test(kw.slice(1)) || /^[a-z]+[A-Z]/.test(kw);
@@ -47433,7 +47568,7 @@ var NEWEST = 5;
 function shallowBoundary2(repoDir) {
   const res = sh2("git", ["-C", repoDir, "rev-parse", "--git-path", "shallow"], { timeoutMs: 1e4 });
   const file = resolve13(repoDir, res.stdout.trim());
-  if (!res.ok || !existsSync23(file)) return /* @__PURE__ */ new Set();
+  if (!res.ok || !existsSync21(file)) return /* @__PURE__ */ new Set();
   return new Set(readFileSync31(file, "utf8").split(/\s+/).filter(Boolean));
 }
 async function historySource(ctx) {
@@ -47540,7 +47675,7 @@ ${body2}`,
 }
 
 // src/providers/github.ts
-function readPage(body2, kind) {
+function readPage2(body2, kind) {
   const page = JSON.parse(body2);
   if (!Array.isArray(page?.items)) throw new Error("no items");
   const items = toItems2(page.items, kind);
@@ -47568,22 +47703,36 @@ function toItems2(raw, kind) {
 async function query2(ref2, terms, kind, perSource) {
   const q = `repo:${ref2.owner}/${ref2.repo} type:${kind} ${terms.join(" ")}`.trim();
   if (have2("gh")) {
-    const res = sh2("gh", ["api", "-X", "GET", "search/issues", "-f", `q=${q}`, "-f", `per_page=${perSource}`, "-f", "sort=updated", "-f", "order=desc"]);
+    const res = sh2("gh", [
+      "api",
+      ...ghHostArgs(ref2.host),
+      "-X",
+      "GET",
+      "search/issues",
+      "-f",
+      `q=${q}`,
+      "-f",
+      `per_page=${perSource}`,
+      "-f",
+      "sort=updated",
+      "-f",
+      "order=desc"
+    ]);
     if (res.ok) {
       try {
-        return readPage(res.stdout, kind);
+        return readPage2(res.stdout, kind);
       } catch {
       }
     }
   }
-  const url = `https://api.github.com/search/issues?q=${encodeURIComponent(q)}&per_page=${perSource}&sort=updated&order=desc`;
-  const r = await httpGet(url, { accept: "application/vnd.github+json", headers: ghAuthHeaders(), retries: 2 });
+  const url = `${githubApi(ref2)}/search/issues?q=${encodeURIComponent(q)}&per_page=${perSource}&sort=updated&order=desc`;
+  const r = await httpGet(url, { accept: "application/vnd.github+json", headers: ghAuthHeaders(ref2.host), retries: 2 });
   if (!r.ok) {
     const hint = r.rateLimited ? `GitHub search rate-limited (keyless ~10/min). Set GITHUB_TOKEN, run \`gh auth login\`, or retry in ~60s.` : `GitHub ${kind} search unavailable (${failedWith(r.status)}).${r.status === 0 ? "" : " Run `gh auth login` for higher-rate access."}`;
     return { items: [], error: hint, stop: r.rateLimited || r.status === 0 };
   }
   try {
-    return readPage(r.body, kind);
+    return readPage2(r.body, kind);
   } catch {
     return { items: [], error: `GitHub ${kind} search returned an unparseable response.` };
   }
@@ -47765,8 +47914,18 @@ ${answer}` : ""),
   return items;
 }
 var FAILED = "GitHub Discussions search failed (gh api graphql): gh is not logged in, rate-limited or offline. Check `gh auth status`.";
-function searchDiscussions(owner, repo, terms, n) {
-  const res = sh2("gh", ["api", "graphql", "-f", `query=${QUERY}`, "-f", `q=repo:${owner}/${repo} ${terms.join(" ")}`, "-F", `n=${n}`]);
+function searchDiscussions(ref2, terms, n) {
+  const res = sh2("gh", [
+    "api",
+    ...ghHostArgs(ref2.host),
+    "graphql",
+    "-f",
+    `query=${QUERY}`,
+    "-f",
+    `q=repo:${ref2.owner}/${ref2.repo} ${terms.join(" ")}`,
+    "-F",
+    `n=${n}`
+  ]);
   if (!res.ok) return void 0;
   try {
     const nodes = JSON.parse(res.stdout)?.data?.search?.nodes;
@@ -47798,7 +47957,7 @@ async function discussionsSource(ctx) {
   const per = ctx.options.perSource;
   for (const terms of [ranked.slice(0, 3), ranked.slice(0, 2)]) {
     if (terms.length === 0) continue;
-    const items = searchDiscussions(ref2.owner, ref2.repo, terms, per * 2);
+    const items = searchDiscussions(ref2, terms, per * 2);
     if (items === void 0) {
       return { source: "discussion", items: [], notes: [FAILED] };
     }
@@ -47809,7 +47968,7 @@ async function discussionsSource(ctx) {
   const seen = /* @__PURE__ */ new Map();
   let failed2 = false;
   for (const t of ranked.slice(0, 3)) {
-    const items = searchDiscussions(ref2.owner, ref2.repo, [t], per * 2);
+    const items = searchDiscussions(ref2, [t], per * 2);
     if (!items) failed2 = true;
     for (const it of items ?? []) if (!seen.has(it.ref)) seen.set(it.ref, it);
   }
@@ -47935,11 +48094,16 @@ async function discover(query4, engineInput, n, opts = {}) {
   }
   return { urls: [], via: "none", notes };
 }
+var PAGES_AT_ONCE = 4;
+var pagesPerQuestion = (perSource) => Math.max(1, Math.ceil(perSource / 2));
 async function webFetchUrls(urls, question, perSource, opts = {}) {
   const items = [];
   const notes = [];
-  for (const url of urls.slice(0, Math.max(1, Math.ceil(perSource / 2)))) {
-    const { text, note } = await cachedPageText(webPageCacheDir(), url, opts);
+  const max = pagesPerQuestion(perSource);
+  if (urls.length > max)
+    notes.push(`Read ${max} of the ${urls.length} pages asked for (half of the per-source limit); not read: ${urls.slice(max).join(", ")}.`);
+  const pages = await mapLimit(urls.slice(0, max), PAGES_AT_ONCE, async (url) => ({ url, ...await cachedPageText(webPageCacheDir(), url, opts) }));
+  for (const { url, text, note } of pages) {
     if (note) notes.push(note);
     if (!text) continue;
     const ex = excerptsFromText(text, url, `Web \u2014 ${url}`, "web", question, perSource);
@@ -47967,7 +48131,7 @@ async function webSource(ctx) {
   const fc = { firecrawl: ctx.options.firecrawl };
   const { urls, via, notes } = await discover(query4, ctx.options.webEngine, ctx.options.perSource, fc);
   if (urls.length === 0) return { source: "web", items: [], notes };
-  const fetched = await webFetchUrls(urls, ctx.options.question, ctx.options.perSource, fc);
+  const fetched = await webFetchUrls(urls.slice(0, pagesPerQuestion(ctx.options.perSource)), ctx.options.question, ctx.options.perSource, fc);
   return {
     source: "web",
     items: fetched.items,
@@ -48221,12 +48385,12 @@ async function runSingleSource(options, kind) {
 }
 
 // src/doc.ts
-import { createHash as createHash9 } from "crypto";
+import { createHash as createHash10 } from "crypto";
 import { writeFileSync as writeFileSync14 } from "fs";
 import { basename as basename10, join as join52 } from "path";
 
 // src/overview.ts
-import { existsSync as existsSync24, mkdirSync as mkdirSync16, readFileSync as readFileSync33 } from "fs";
+import { existsSync as existsSync23, mkdirSync as mkdirSync16, readFileSync as readFileSync33 } from "fs";
 import { basename as basename9, dirname as dirname13, join as join51 } from "path";
 
 // src/index/modules.ts
@@ -48391,17 +48555,18 @@ function renderOverview(index, ref2, repoDir) {
   return out2.join("\n");
 }
 function assertOverviewFile(path) {
-  if (existsSync24(path) && !CACHE_MARK.test(readFileSync33(path, "utf8"))) {
+  if (existsSync23(path) && !CACHE_MARK.test(readFileSync33(path, "utf8"))) {
     throw new Error(`${path} was not written by ultradoc and would be overwritten: pass another --out`);
   }
 }
 function ensureOverview(index, ref2, repoDir, opts = {}) {
   const path = opts.out ?? overviewPath(repoDir);
-  if (!opts.refresh && existsSync24(path)) {
+  if (!opts.refresh && existsSync23(path)) {
     try {
       const existing = readFileSync33(path, "utf8");
       const commit = CACHE_MARK.exec(existing)?.[1];
-      if (commit && commit === (index.commit ?? "unknown")) {
+      const current2 = !ref2.isLocal || existing.includes(`**Generated:** ${index.builtAt} `);
+      if (commit && commit === (index.commit ?? "unknown") && current2) {
         return { path, markdown: existing, cached: true };
       }
     } catch {
@@ -48558,8 +48723,8 @@ function defaultDocDir(repoDir, scopePkg, packages = []) {
   const base3 = join52(indexDir(repoDir), "doc");
   if (!scopePkg) return base3;
   const slug = slugify2(scopePkg.name);
-  const shared = packages.some((p) => p.name !== scopePkg.name && slugify2(p.name) === slug);
-  return join52(base3, shared ? `${slug}-${createHash9("sha256").update(scopePkg.name).digest("hex").slice(0, 8)}` : slug);
+  const shared2 = packages.some((p) => p.name !== scopePkg.name && slugify2(p.name) === slug);
+  return join52(base3, shared2 ? `${slug}-${createHash10("sha256").update(scopePkg.name).digest("hex").slice(0, 8)}` : slug);
 }
 async function runDoc(options, opts = {}) {
   if (options.out) assertDossierDir(options.out, "doc");
@@ -48570,7 +48735,8 @@ async function runDoc(options, opts = {}) {
   let modules = [];
   try {
     graph = repoGraph(ctx.repoDir);
-    modules = graph.modules(LIMITS.docModules);
+    const within4 = ctx.scopeDir;
+    modules = within4 ? graph.modules(Number.POSITIVE_INFINITY).filter((m) => m.path === within4 || m.path.startsWith(`${within4}/`)) : graph.modules(LIMITS.docModules);
   } catch {
   }
   const outline = buildOutline(ctx.index, name2, ctx.scopePkg, traits, modules);
@@ -48641,8 +48807,8 @@ async function runDoc(options, opts = {}) {
 }
 
 // src/check.ts
-import { createHash as createHash11 } from "crypto";
-import { existsSync as existsSync26, readFileSync as readFileSync35, statSync as statSync19 } from "fs";
+import { createHash as createHash12 } from "crypto";
+import { existsSync as existsSync25, readFileSync as readFileSync35, statSync as statSync19 } from "fs";
 import { basename as basename11, dirname as dirname14, join as join54, resolve as resolvePath, sep as sep11 } from "path";
 
 // src/citations.ts
@@ -48763,9 +48929,12 @@ function collectCitationTokens(text) {
 }
 var MIN_CLAIM_LEN = 25;
 var MIN_BARE_WORDS = 3;
+var MIN_UNSPACED_LETTERS = 5;
+var UNSPACED_LETTER = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu;
 function isClaim(text, header2 = false) {
   if (stripInlineCode(text).trim().length >= MIN_CLAIM_LEN) return true;
   const prose = stripInlineCode(text).replace(new RegExp(TOKEN_RE2.source, "g"), (m, tok) => isCitation(tok) ? " " : m).replace(/["')\]*_\s]+$/, "").trim();
+  if (/[。！]$/.test(prose) && (prose.match(UNSPACED_LETTER)?.length ?? 0) >= MIN_UNSPACED_LETTERS) return !header2;
   const words = prose.split(/\s+/).filter((w) => new RegExp("\\p{L}", "u").test(w)).length;
   if (words < 2 || header2 || /[:?]$|^(see|cf)\b/i.test(prose)) return false;
   return /[.!…。！]$/.test(prose) || words >= MIN_BARE_WORDS && !/^\s*(\*\*|__).*\1\s*$/.test(text);
@@ -48833,14 +49002,14 @@ function claimCoverage(text, _evidence) {
 }
 
 // src/verify.ts
-import { createHash as createHash10 } from "crypto";
-import { existsSync as existsSync25, readFileSync as readFileSync34 } from "fs";
+import { createHash as createHash11 } from "crypto";
+import { existsSync as existsSync24, readFileSync as readFileSync34 } from "fs";
 import { join as join53 } from "path";
 var VERIFY_MAX = LIMITS.verifyPairs;
 var VALID_VERDICTS = ["supported", "partial", "refuted", "unsupported"];
 function pairSig(p) {
   const about = [claimWords(p.claim), p.evidenceId, p.ref, p.digest];
-  return createHash10("sha256").update(JSON.stringify(about)).digest("hex").slice(0, 16);
+  return createHash11("sha256").update(JSON.stringify(about)).digest("hex").slice(0, 16);
 }
 var pairKey = (p) => `${p.claimId}/${p.evidenceId}`;
 function claimStrings(text) {
@@ -48854,7 +49023,7 @@ function claimStrings(text) {
 }
 function buildWorklist(dir, opts = {}) {
   const evidencePath = join53(dir, "evidence.json");
-  if (!existsSync25(evidencePath)) throw new Error(`No evidence.json in ${dir} \u2014 run \`ultradoc ask\` first.`);
+  if (!existsSync24(evidencePath)) throw new Error(`No evidence.json in ${dir} \u2014 run \`ultradoc ask\` first.`);
   const evidence = readEvidence(evidencePath);
   const byId = new Map(evidence.map((e) => [e.id, e]));
   let answer = opts.answerText;
@@ -48946,7 +49115,7 @@ _Showing ${kept} of ${total} pair(s) \u2014 capped at the highest-score evidence
   return out2.join("\n");
 }
 function applyVerdicts(dir, verdictsPath, opts = {}) {
-  if (!existsSync25(verdictsPath)) {
+  if (!existsSync24(verdictsPath)) {
     throw new Error(`No verdicts file at ${verdictsPath} \u2014 adjudicate VERIFY.todo.json and save it as verdicts.json first.`);
   }
   const raw = JSON.parse(readFileSync34(verdictsPath, "utf8"));
@@ -48977,6 +49146,12 @@ function applyVerdicts(dir, verdictsPath, opts = {}) {
       verdict,
       note: typeof v.note === "string" ? v.note : ""
     });
+  }
+  const given = /* @__PURE__ */ new Map();
+  for (const v of verdicts) {
+    const earlier = given.get(pairKey(v));
+    if (v.verdict && earlier && earlier !== v.verdict) problems.push(`${pairKey(v)}: judged both ${earlier} and ${v.verdict} \u2014 keep one row`);
+    if (v.verdict) given.set(pairKey(v), v.verdict);
   }
   if (problems.length) {
     throw new Error(`${verdictsPath}: ${problems.length} malformed row(s) \u2014 fix them and re-apply (fail-closed):
@@ -49019,8 +49194,9 @@ function bindVerdicts(dir, rows, answerFile) {
   for (const row of rows) {
     const pair = byKey2.get(pairKey(row));
     const seen = [row.sig, row.claim && row.digest ? pairSig(row) : void 0].filter((s) => s !== void 0);
+    const other = pair && (row.claim && claimWords(row.claim) !== claimWords(pair.claim) || row.digest && row.digest !== pair.digest);
     if (!seen.length) unsigned.push(pairKey(row));
-    else if (!pair || seen.some((s) => s !== pair.sig)) stale.push(pairKey(row));
+    else if (!pair || other || seen.some((s) => s !== pair.sig)) stale.push(pairKey(row));
     else verdicts.push({ ...pair, verdict: row.verdict, note: row.note });
   }
   const again = "re-run `verify`, judge the new worklist and apply that";
@@ -49053,13 +49229,14 @@ function answerSignatureFor(dir, answerFile) {
   try {
     const answerPath = resolveAnswerPath(dir, answerFile);
     const evidencePath = join53(dir, "evidence.json");
-    if (!answerPath || !existsSync25(evidencePath)) return null;
+    if (!answerPath || !existsSync24(evidencePath)) return null;
     const evidence = readEvidence(evidencePath);
     return answerClaimSignature(readFileSync34(answerPath, "utf8"), evidence);
   } catch {
     return null;
   }
 }
+var isJudged = (v) => VALID_VERDICTS.includes(v.verdict);
 function reduceVerdicts(verdicts) {
   const counts = { supported: 0, partial: 0, refuted: 0, unsupported: 0 };
   for (const v of verdicts) if (v.verdict && counts[v.verdict] !== void 0) counts[v.verdict]++;
@@ -49072,7 +49249,7 @@ function reduceVerdicts(verdicts) {
   const failures = [];
   const unadjudicated = [];
   for (const [claimId, group] of byClaim) {
-    const adjudicated = group.filter((g) => !!g.verdict);
+    const adjudicated = group.filter(isJudged);
     if (adjudicated.length < group.length) unadjudicated.push(claimId);
     const refuted = adjudicated.find((g) => g.verdict === "refuted");
     const hasSupport = adjudicated.some((g) => g.verdict === "supported" || g.verdict === "partial");
@@ -49086,7 +49263,7 @@ function reduceVerdicts(verdicts) {
   return {
     ok: failures.length === 0 && unadjudicated.length === 0,
     pairs: verdicts.length,
-    adjudicated: verdicts.filter((v) => !!v.verdict).length,
+    adjudicated: verdicts.filter(isJudged).length,
     supported: counts.supported,
     partial: counts.partial,
     refuted: counts.refuted,
@@ -49119,11 +49296,11 @@ var COVERAGE_MIN_DEFAULT = 0.7;
 function resolveAnswerPath(dir, answerFile) {
   if (answerFile) {
     const p = join54(dir, answerFile);
-    return existsSync26(p) ? p : null;
+    return existsSync25(p) ? p : null;
   }
   for (const name2 of ["ANSWER.md", "DOC.md"]) {
     const p = join54(dir, name2);
-    if (existsSync26(p)) return p;
+    if (existsSync25(p)) return p;
   }
   return null;
 }
@@ -49144,12 +49321,12 @@ function pinnedClone(dir) {
   const pin = { headMatches: false };
   try {
     const metaPath = join54(dir, "meta.json");
-    if (!existsSync26(metaPath)) return pin;
+    if (!existsSync25(metaPath)) return pin;
     const meta = JSON.parse(readFileSync35(metaPath, "utf8"));
     pin.meta = meta;
     if (!meta.commit) return pin;
     pin.recordedRepoDir = meta.repoDir;
-    const repoDir = meta.repoDir && existsSync26(meta.repoDir) ? meta.repoDir : dossierRepoDir(dir);
+    const repoDir = meta.repoDir && existsSync25(meta.repoDir) ? meta.repoDir : dossierRepoDir(dir);
     if (!repoDir) return pin;
     pin.repoDir = repoDir;
     const head = headCommit2(repoDir);
@@ -49172,7 +49349,7 @@ function snippetMatches(stored, fileLines, start2, end) {
   const storedLines = stored.replace(CLIP_MARKER_RE, "").split(/\r?\n/).map(norm3).filter((l) => l !== "");
   const windowLines = fileLines.slice(start2 - 1, end).map(norm3).filter((l) => l !== "");
   const total = storedLines.length;
-  if (total === 0) return { ok: true, matched: 0, total: 0 };
+  if (total === 0) return { ok: !windowLines.length, matched: 0, total: 0 };
   if (storedLines.join("\n") === windowLines.join("\n")) return { ok: true, matched: total, total };
   let matched = 0;
   let w = 0;
@@ -49238,7 +49415,7 @@ function revalidateEvidence(pin, evidence, errors, warnings) {
       fail2("escapes-repo", "the cited path resolves outside the pinned clone");
       continue;
     }
-    if (!existsSync26(abs)) {
+    if (!existsSync25(abs)) {
       fail2("missing-file", `file not found in the pinned clone (${repoRoot2} @ ${pin.meta.commit})`);
       continue;
     }
@@ -49288,7 +49465,7 @@ function headingsOf(answer) {
 function missingDocSections(dir, answerPath, answer) {
   if (basename11(answerPath) !== "DOC.md") return void 0;
   const planPath = join54(dir, "DOC.plan.json");
-  if (!existsSync26(planPath)) return void 0;
+  if (!existsSync25(planPath)) return void 0;
   let plan;
   try {
     plan = JSON.parse(readFileSync35(planPath, "utf8"));
@@ -49320,7 +49497,7 @@ function answerClaimSignature(answer, evidence) {
       parts2.push(`${claimWords(part)}::${[...new Set(ids)].sort().join(",")}`);
     }
   }
-  return createHash11("sha256").update(parts2.join("\n")).digest("hex").slice(0, 32);
+  return createHash12("sha256").update(parts2.join("\n")).digest("hex").slice(0, 32);
 }
 function applySemantic(dir, result, answer, evidence, { allowUnverified = false, strict = false }) {
   const p = join54(dir, "VERIFY.json");
@@ -49333,7 +49510,7 @@ function applySemantic(dir, result, answer, evidence, { allowUnverified = false,
       result.errors.push(`--semantic: ${what} \u2014 ${fix}, or pass --allow-unverified to skip the semantic gate explicitly.`);
     }
   };
-  if (!existsSync26(p)) {
+  if (!existsSync25(p)) {
     unverified("no VERIFY.json");
     return;
   }
@@ -49374,8 +49551,7 @@ function applySemantic(dir, result, answer, evidence, { allowUnverified = false,
     return;
   }
   if (expectedPairs.length) {
-    const valid = ["supported", "partial", "refuted", "unsupported"];
-    const adjudicatedPairs = new Set(sem.verdicts.filter((v) => v && valid.includes(v.verdict)).map(pairKey));
+    const adjudicatedPairs = new Set(sem.verdicts.filter((v) => v && isJudged(v)).map(pairKey));
     const missing = expectedPairs.filter((p2) => !adjudicatedPairs.has(p2));
     if (missing.length) {
       unverified(
@@ -49396,7 +49572,7 @@ function applySemantic(dir, result, answer, evidence, { allowUnverified = false,
     result.errors.push(`Semantic verification failed: ${reduced.failures.length} claim(s) refuted or unsupported by their cited evidence (see VERIFY.json).`);
   }
   if (reduced.unadjudicated.length) unverified(`${reduced.unadjudicated.length} claim(s) not fully adjudicated by verify`);
-  const judged = new Set(currentVerdicts.filter((v) => v.verdict).map(pairKey));
+  const judged = new Set(currentVerdicts.filter(isJudged).map(pairKey));
   const unjudged = [...currentPairs.keys()].filter((p2) => !judged.has(p2)).length;
   if (unjudged > reduced.pairs - reduced.adjudicated) {
     result.semantic.beyondCap = unjudged;
@@ -49413,7 +49589,7 @@ function checkRun(dir, opts = {}) {
   const coverageMin = opts.strict ? 1 : opts.coverageMin ?? COVERAGE_MIN_DEFAULT;
   const answerPath = opts.answerText === void 0 ? resolveAnswerPath(dir, opts.answerFile) : join54(dir, opts.answerFile ?? "ANSWER.md");
   const evidencePath = join54(dir, "evidence.json");
-  if (!existsSync26(evidencePath)) {
+  if (!existsSync25(evidencePath)) {
     return {
       ok: false,
       citations: [],
@@ -49824,13 +50000,13 @@ function traceEvidence(ctx, name2, asked = {}) {
 }
 
 // src/cache.ts
-import { existsSync as existsSync27, readdirSync as readdirSync8, rmdirSync as rmdirSync5, rmSync as rmSync11, statSync as statSync20 } from "fs";
+import { existsSync as existsSync26, readdirSync as readdirSync8, rmdirSync as rmdirSync5, rmSync as rmSync11, statSync as statSync20 } from "fs";
 import { join as join56 } from "path";
 var STAGING_DIR = ".partial";
-var OWN_FILES = {
-  [PAGES_DIR]: /\.v\d+-[a-z]+\.txt$/,
-  [MODELS_DIR]: /^model\.json$/,
-  [STAGING_DIR]: /-\d+-[0-9a-f]{8}$/
+var OWN_ENTRIES = {
+  [PAGES_DIR]: { name: /^https?_.*\.v\d+-[a-z-]+\.txt$/i },
+  [MODELS_DIR]: { name: /^model\.json$/ },
+  [STAGING_DIR]: { name: /-\d+-[0-9a-f]{8}$/, folder: true }
 };
 function dirSize(dir) {
   let total = 0;
@@ -49888,7 +50064,7 @@ function cacheStatus() {
     foreign
   };
 }
-var withWork = (slug) => `${slug} (it holds files, edits or commits of its own)`;
+var withWork = (slug) => `${slug} (it holds files, edits or commits of its own, or git cannot tell)`;
 function cleanRepoCache(opts) {
   const root = cacheRoot();
   const removed = [];
@@ -49907,13 +50083,14 @@ function cleanRepoCache(opts) {
     }
     for (const extra of [PAGES_DIR, MODELS_DIR, STAGING_DIR]) {
       const dir = join56(root, extra);
-      if (!existsSync27(dir)) continue;
-      const own = OWN_FILES[extra];
+      if (!existsSync26(dir)) continue;
+      const own = OWN_ENTRIES[extra];
       try {
-        for (const name2 of readdirSync8(dir)) if (own.test(name2)) rmSync11(join56(dir, name2), { recursive: true });
+        for (const entry2 of readdirSync8(dir, { withFileTypes: true }))
+          if (own.name.test(entry2.name) && entry2.isDirectory() === !!own.folder) rmSync11(join56(dir, entry2.name), { recursive: true });
         if (!readdirSync8(dir).length) rmdirSync5(dir);
         else foreign.push(extra);
-        if (!existsSync27(dir)) removed.push(extra);
+        if (!existsSync26(dir)) removed.push(extra);
       } catch {
       }
     }
@@ -49922,7 +50099,7 @@ function cleanRepoCache(opts) {
   if (opts.repo) {
     const slug = targetRepo(opts.repo).slug;
     const dir = join56(root, slug);
-    if (existsSync27(dir)) {
+    if (existsSync26(dir)) {
       if (!isOwnClone(dir)) return { removed, kept: [slug] };
       if (holdsWork(dir)) return { removed, kept: [withWork(slug)] };
       rmSync11(dir, { recursive: true, force: true });
@@ -50164,7 +50341,7 @@ function emitOrchestration(runDir2, engineAbs, opts = {}) {
 }
 
 // src/mcp/handlers.ts
-import { existsSync as existsSync28, readFileSync as readFileSync36, realpathSync as realpathSync11, statSync as statSync21 } from "fs";
+import { existsSync as existsSync27, readFileSync as readFileSync36, realpathSync as realpathSync11, statSync as statSync21 } from "fs";
 import { isAbsolute as isAbsolute12, resolve as resolve14, sep as sep12 } from "path";
 
 // src/repo-lock.ts
@@ -50490,7 +50667,7 @@ async function handleFetch(args2) {
 }
 function runDir(args2) {
   const dir = requiredStr(args2, "run_dir", "the dossier directory returned by ultradoc_ask.");
-  if (!existsSync28(dir)) throw new ToolError(`No dossier at ${dir} \u2014 run ultradoc_ask first, and pass the run_dir it returned.`);
+  if (!existsSync27(dir)) throw new ToolError(`No dossier at ${dir} \u2014 run ultradoc_ask first, and pass the run_dir it returned.`);
   return dir;
 }
 function handleCheck(args2) {
@@ -51652,7 +51829,7 @@ async function run2(argv = process.argv.slice(2)) {
       }
       const engineAbs = realpathSync12(fileURLToPath4(import.meta.url));
       if (p.bools.has("list")) {
-        if (!existsSync29(dir)) {
+        if (!existsSync28(dir)) {
           process.stderr.write(`ultradoc orchestrate: run dir not found: ${dir}.
 `);
           process.exit(2);
