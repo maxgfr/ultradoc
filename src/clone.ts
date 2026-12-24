@@ -209,14 +209,26 @@ export function isOwnClone(dir: string): boolean {
 }
 
 /**
- * Whether the clone `dir` holds files or edits that ultradoc did not make: it
- * writes in its own folder only. A checkout of the user's can carry the name and
+ * Whether the clone `dir` holds files, edits or commits that ultradoc did not
+ * make: it writes in its own folder only, and never commits. A checkout of the user's can carry the name and
  * the origin of a clone, and nothing else tells them apart.
  */
 export function holdsWork(dir: string): boolean {
   const own = [`--git-dir=${join(dir, ".git")}`, `--work-tree=${dir}`];
   const status = sh("git", [...own, "status", "--porcelain", "--", dir, `:(exclude)${join(dir, CACHE_DIR_NAME)}`], { timeoutMs: 60_000 });
-  return status.ok && status.stdout.trim() !== "";
+  return (status.ok && status.stdout.trim() !== "") || holdsCommits(dir);
+}
+
+/** Whether `dir` has a commit, on any branch or in the stash, that no fetch brought there. */
+function holdsCommits(dir: string): boolean {
+  const git = join(dir, ".git");
+  // A refresh moves the clone to FETCH_HEAD and leaves the remote's branch where
+  // it was; the clone of a tag has no such branch, only the log of the clone.
+  const cloned = existsSync(join(git, "logs", "HEAD")) && /^\S+ (\S+) .*\tclone:/.exec(readFileSync(join(git, "logs", "HEAD"), "utf8"))?.[1];
+  const fetched = [...(existsSync(join(git, "FETCH_HEAD")) ? ["FETCH_HEAD"] : []), ...(cloned ? [cloned] : [])];
+  const mine = ["HEAD", "--branches", ...(existsSync(join(git, "refs", "stash")) ? ["refs/stash"] : [])];
+  const r = sh("git", [`--git-dir=${git}`, "rev-list", "--max-count=1", ...mine, "--not", "--remotes", ...fetched, "--"], { timeoutMs: 60_000 });
+  return r.ok && r.stdout.trim() !== "";
 }
 
 /**

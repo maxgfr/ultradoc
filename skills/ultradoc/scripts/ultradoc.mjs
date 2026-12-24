@@ -45521,7 +45521,15 @@ function isOwnClone(dir) {
 function holdsWork(dir) {
   const own = [`--git-dir=${join37(dir, ".git")}`, `--work-tree=${dir}`];
   const status = sh2("git", [...own, "status", "--porcelain", "--", dir, `:(exclude)${join37(dir, CACHE_DIR_NAME)}`], { timeoutMs: 6e4 });
-  return status.ok && status.stdout.trim() !== "";
+  return status.ok && status.stdout.trim() !== "" || holdsCommits(dir);
+}
+function holdsCommits(dir) {
+  const git = join37(dir, ".git");
+  const cloned = existsSync15(join37(git, "logs", "HEAD")) && /^\S+ (\S+) .*\tclone:/.exec(readFileSync25(join37(git, "logs", "HEAD"), "utf8"))?.[1];
+  const fetched = [...existsSync15(join37(git, "FETCH_HEAD")) ? ["FETCH_HEAD"] : [], ...cloned ? [cloned] : []];
+  const mine = ["HEAD", "--branches", ...existsSync15(join37(git, "refs", "stash")) ? ["refs/stash"] : []];
+  const r = sh2("git", [`--git-dir=${git}`, "rev-list", "--max-count=1", ...mine, "--not", "--remotes", ...fetched, "--"], { timeoutMs: 6e4 });
+  return r.ok && r.stdout.trim() !== "";
 }
 async function ensureRepoClone(ref2, opts = {}) {
   if (ref2.isLocal) return ensureClone(ref2, opts);
@@ -49880,7 +49888,7 @@ function cacheStatus() {
     foreign
   };
 }
-var withWork = (slug) => `${slug} (it holds files or edits of its own)`;
+var withWork = (slug) => `${slug} (it holds files, edits or commits of its own)`;
 function cleanRepoCache(opts) {
   const root = cacheRoot();
   const removed = [];

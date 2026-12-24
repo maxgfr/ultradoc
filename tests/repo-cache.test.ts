@@ -54,6 +54,13 @@ afterEach(() => {
 const ask = (repo: string, ...more: string[]) => cli("ask", "--repo", repo, "--sources", "code", "--q", "retryDelay", ...more);
 const clone = () => join(cache, "github.com-org-demo");
 
+/** git as the fixtures run it: without the developer's own settings. */
+const gitIn = (dir: string, ...args: string[]) =>
+  execFileSync("git", ["-C", dir, "-c", "user.email=t@example.com", "-c", "user.name=T", ...args], {
+    stdio: "pipe",
+    env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" },
+  });
+
 /** Every file under `dir` that contains `text`. */
 function holding(dir: string, text: string): string[] {
   return readdirSync(dir, { recursive: true, withFileTypes: true })
@@ -189,6 +196,41 @@ describe("cache clean", () => {
     rmSync(draft);
     await cli("cache", "clean", ...which);
     expect(existsSync(clone())).toBe(false);
+  });
+
+  it.each([["--repo", "org/demo"], ["--all"]])("%s leaves a checkout that holds unpushed commits", async (...which) => {
+    await ask("org/demo");
+    const git = (...args: string[]) => gitIn(clone(), ...args);
+    git("switch", "-qc", "mine");
+    git("commit", "-q", "--allow-empty", "-m", "work");
+    git("switch", "-q", "-");
+    const r = await cli("cache", "clean", ...which);
+    expect(existsSync(clone())).toBe(true);
+    expect(r.stdout).toContain("files, edits or commits of its own");
+    git("branch", "-qD", "mine");
+    writeFileSync(join(clone(), "package.json"), "{}");
+    git("stash", "-q");
+    await cli("cache", "clean", ...which);
+    expect(existsSync(clone())).toBe(true);
+    git("stash", "drop", "-q");
+    await cli("cache", "clean", ...which);
+    expect(existsSync(clone())).toBe(false);
+  });
+
+  it("still removes a clone that was refreshed, and the clone of a tag", async () => {
+    const origin = join(root, "origin");
+    gitIn(origin, "tag", "v1");
+    for (const refreshed of [true, false]) {
+      gitIn(root, "clone", "-q", "--depth", "1", ...(refreshed ? [] : ["--branch", "v1"]), `file://${origin}`, clone());
+      if (refreshed) {
+        gitIn(origin, "commit", "-q", "--allow-empty", "-m", "newer");
+        gitIn(clone(), "fetch", "-q", "--depth", "1", "origin", "HEAD");
+        gitIn(clone(), "reset", "-q", "--hard", "FETCH_HEAD");
+      }
+      gitIn(clone(), "remote", "set-url", "origin", "https://github.com/org/demo.git");
+      await cli("cache", "clean", "--repo", "org/demo");
+      expect(existsSync(clone()), refreshed ? "refreshed" : "tag").toBe(false);
+    }
   });
 
   it("--repo refuses a folder that is not that repository's clone", async () => {
