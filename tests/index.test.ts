@@ -117,6 +117,18 @@ describe("the index of a checkout being edited", () => {
     expect(lineOf("a")).toBeUndefined();
     rmSync(repo, { recursive: true, force: true });
   });
+
+  it("is kept when the file cap was hit", async () => {
+    const repo = mkdtempSync(join(tmpdir(), "ultradoc-cap-"));
+    const { slug } = resolveRepo(repo);
+    for (const name of ["a", "b", "c", "d"]) writeFileSync(join(repo, `${name}.ts`), `export const ${name} = 1;\n`);
+    const built = () => ensureIndex(repo, slug, { maxFiles: 3 }).builtAt;
+    await new Promise((r) => setTimeout(r, 20));
+    const first = built();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(built()).toBe(first);
+    rmSync(repo, { recursive: true, force: true });
+  });
 });
 
 describe("code search (Tier 1)", () => {

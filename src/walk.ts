@@ -1,4 +1,4 @@
-import { LIMITS } from "./config.js";
+import { CACHE_DIR_NAME, LIMITS } from "./config.js";
 import { walk as engineWalk, readText } from "./vendor/codeindex-engine.mjs";
 
 // File walking + text reading, delegated to the vendored codeindex engine
@@ -40,11 +40,10 @@ export function walkDetailed(root: string, opts: WalkOptions = {}): WalkResult {
   const res = engineWalk(root, {
     maxFileBytes: opts.maxFileBytes ?? LIMITS.maxFileBytes,
     maxFiles: opts.maxFiles ?? LIMITS.maxFiles,
+    // Left out before the cap counts them, as the index does it.
+    isOutput: (rel) => rel === CACHE_DIR_NAME || rel.startsWith(`${CACHE_DIR_NAME}/`),
   });
-  return {
-    files: res.files.filter((f) => f.rel !== ".ultradoc" && !f.rel.startsWith(".ultradoc/")),
-    truncated: res.capped,
-  };
+  return { files: res.files, truncated: res.capped };
 }
 
 // The common case: just the file listing (truncation reported by walkDetailed).

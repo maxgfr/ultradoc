@@ -195,9 +195,9 @@ export function loadIndex(root: string): StructuralIndex | undefined {
 
 // Whether a file of the tree was written, renamed, added or removed since the
 // index was built. ctime rather than mtime: a renamed file keeps its mtime.
-function treeChangedSince(root: string, index: StructuralIndex): boolean {
+function treeChangedSince(root: string, index: StructuralIndex, maxFiles?: number): boolean {
   const built = Date.parse(index.builtAt);
-  const files = walk(root);
+  const files = walk(root, { maxFiles });
   return files.length !== index.fileCount || files.some((f) => (statSync(f.abs, { throwIfNoEntry: false })?.ctimeMs ?? Infinity) > built);
 }
 
@@ -208,7 +208,7 @@ function treeChangedSince(root: string, index: StructuralIndex): boolean {
 export function ensureIndex(root: string, slug: string, opts: { refresh?: boolean; maxFiles?: number; project?: string[] } = {}): StructuralIndex {
   if (!opts.refresh) {
     const existing = loadIndex(root);
-    if (existing && !(slug.startsWith("local-") && treeChangedSince(root, existing))) return existing;
+    if (existing && !(slug.startsWith("local-") && treeChangedSince(root, existing, opts.maxFiles))) return existing;
   }
   return buildIndex(root, slug, { maxFiles: opts.maxFiles, project: opts.project });
 }
