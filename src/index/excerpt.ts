@@ -1,5 +1,6 @@
 import type { CodeSymbol, EvidenceItem, RepoRef, StructuralIndex } from "../types.js";
 import { fileUrl } from "../source-url.js";
+import { clip } from "../util.js";
 
 // How a region of a source file becomes a citable evidence item. Everything
 // that decides an excerpt's boundaries, its label and its `location` string
@@ -9,7 +10,17 @@ import { fileUrl } from "../source-url.js";
 // as the bug it is.
 
 export const MAX_EXCERPT_LINES = 30; // hard cap on one excerpt
+const MAX_EXCERPT_CHARS = 12_000; // for the lines of data files and minified code
 export const EXCERPT_PAD = 8; // how far an excerpt may grow past the hit region
+
+// The text of the lines start..end. A thirty-line window of source is far under
+// the bound; one line of a data file can be a megabyte. Past it the lines above
+// the match go first, then the end, with the mark `check` knows a cut by.
+export function boundedExcerpt(lines: string[], start: number, end: number, anchor = start): { start: number; snippet: string } {
+  const whole = lines.slice(start - 1, end).join("\n");
+  if (whole.length <= MAX_EXCERPT_CHARS) return { start, snippet: whole };
+  return { start: anchor, snippet: clip(lines.slice(anchor - 1, end).join("\n"), MAX_EXCERPT_CHARS) };
+}
 
 // Grow an excerpt window to natural boundaries: extend each side until a blank
 // line (paragraph/function boundary) or EXCERPT_PAD lines, never shrinking the
@@ -76,18 +87,20 @@ export function codeItem(args: {
   lines: string[];
   start: number;
   end: number;
+  anchor?: number; // the line that matched, kept when the excerpt has to be cut
   label: string;
   score: number;
   meta?: Record<string, unknown>;
 }): Omit<EvidenceItem, "id"> {
-  const { ref, index, rel, lines, start, end, label, score, meta } = args;
+  const { ref, index, rel, lines, end, label, score, meta } = args;
+  const { start, snippet } = boundedExcerpt(lines, args.start, end, args.anchor);
   return {
     source: "code",
     title: `${rel} — ${label}`,
     ref: rel,
     location: `${rel}:${start}-${end}`,
     score: Number(score.toFixed(3)),
-    snippet: lines.slice(start - 1, end).join("\n"),
+    snippet,
     url: fileUrl(ref, index.commit, rel, { start, end }),
     ...(meta ? { meta } : {}),
   };

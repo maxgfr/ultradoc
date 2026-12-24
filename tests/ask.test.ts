@@ -8,6 +8,7 @@ import { resolveRepo } from "../src/clone.js";
 import { buildIndex } from "../src/index/structural.js";
 import { docsSource } from "../src/sources/docs.js";
 import { pageCacheFile } from "../src/sources/page-cache.js";
+import { gitRepo } from "./helpers/cli.js";
 import type { AskOptions, RunContext } from "../src/types.js";
 
 // End-to-end, fully offline: clone (local path), index, retrieve from code+docs,
@@ -52,6 +53,28 @@ describe("runAsk (offline integration)", () => {
     expect(check.ok).toBe(true);
 
     rmSync(out, { recursive: true, force: true });
+  });
+
+  it("cuts an excerpt of very long lines, where check still finds it", async () => {
+    const root = mkdtempSync(join(tmpdir(), "ultradoc-long-"));
+    const long = "lorem ipsum ".repeat(30_000);
+    const repo = gitRepo(join(root, "repo"), {
+      "data.json": `{"a":"${long}",\n"b":"zmeubot"}\n`,
+      "docs/words.txt": `${long}\n\nThe zmeubot rule.\n${long}\n`,
+    });
+    const out = join(root, "out");
+    const base = { semantic: false, webEngine: "auto" as const, perSource: 6, json: false, refresh: true };
+    const { evidence } = await runAsk({ ...base, repo, question: "zmeubot", sources: ["code", "docs"], out });
+    expect(new Set(evidence.map((e) => e.source))).toEqual(new Set(["code", "docs"]));
+    for (const e of evidence) {
+      expect(e.snippet.length).toBeLessThan(13_000);
+      expect(e.snippet).toContain("zmeubot");
+    }
+    writeFileSync(join(out, "ANSWER.md"), "The zmeubot rule is part of the word list [E1].\n");
+    const checked = checkRun(out);
+    expect(checked.errors).toEqual([]);
+    expect(checked.revalidation?.validated).toBe(evidence.length);
+    rmSync(root, { recursive: true, force: true });
   });
 
   it("scopes retrieval to one workspace package with pkg", async () => {

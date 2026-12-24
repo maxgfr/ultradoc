@@ -2,6 +2,7 @@ import { join } from "node:path";
 import type { RunContext, SourceResult, EvidenceItem } from "../types.js";
 import { readText } from "../walk.js";
 import { buildMatcher } from "../util.js";
+import { boundedExcerpt } from "../index/excerpt.js";
 import { fileUrl } from "../source-url.js";
 import { excerptsFromText, nearestHeading } from "./fetch.js";
 import type { FirecrawlOptions } from "./firecrawl.js";
@@ -62,8 +63,8 @@ export async function docsSource(ctx: RunContext): Promise<SourceResult> {
 
   scored.sort((a, b) => b.score - a.score || a.rel.localeCompare(b.rel));
   for (const d of scored.slice(0, ctx.options.perSource)) {
-    const start = Math.max(0, d.anchor - 4);
     const end = Math.min(d.lines.length, d.anchor + 14);
+    const { start, snippet } = boundedExcerpt(d.lines, Math.max(1, d.anchor - 3), end, d.anchor + 1);
     // Carry the section title so the agent sees which part of the doc the
     // excerpt comes from ("README.md § Retry behaviour"), markdown files only.
     const heading = /\.(md|mdx)$/i.test(d.rel) ? nearestHeading(d.lines, d.anchor) : undefined;
@@ -71,10 +72,10 @@ export async function docsSource(ctx: RunContext): Promise<SourceResult> {
       source: "docs",
       title: heading ? `${d.rel} § ${heading} (in-repo docs)` : `${d.rel} (in-repo docs)`,
       ref: d.rel,
-      location: `${d.rel}:${start + 1}-${end}`,
+      location: `${d.rel}:${start}-${end}`,
       score: Number(d.score.toFixed(3)),
-      snippet: d.lines.slice(start, end).join("\n"),
-      url: fileUrl(ctx.repoRef, ctx.index.commit, d.rel, { start: start + 1, end }),
+      snippet,
+      url: fileUrl(ctx.repoRef, ctx.index.commit, d.rel, { start, end }),
       meta: heading ? { heading } : undefined,
     });
   }

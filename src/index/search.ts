@@ -490,6 +490,7 @@ export function searchCode(
           lines,
           start: win.start,
           end: win.end,
+          anchor: win.anchor,
           label,
           score,
           meta: {
@@ -560,6 +561,7 @@ export function searchCode(
           lines,
           start: w.start,
           end: w.end,
+          anchor,
           label: `rare-term match (${kw})`,
           score: f.score,
           meta: { matchedKeywords: [...f.fh!.matchedKw], pinnedRareTerm: kw },
@@ -572,7 +574,7 @@ export function searchCode(
   return { items, notes, fallback: usedRg ? undefined : "js-scan" };
 }
 
-type CodeExcerptWindow = { start: number; end: number; label: string; callSite?: boolean; span?: { start: number; end: number } };
+type CodeExcerptWindow = { start: number; end: number; anchor?: number; label: string; callSite?: boolean; span?: { start: number; end: number } };
 
 // How far past a matching symbol's definition line to read when the extraction
 // tier gave no `endLine` (regex tier). Kept as the documented fallback: the AST
@@ -620,7 +622,7 @@ export function codeExcerptWindows(
     // Name the declaration the match landed inside, so a reader (and the model
     // citing it) knows what this excerpt is part of.
     const host = enclosingSymbol(fileSyms, region.anchor);
-    primary = { start: w.start, end: w.end, label: host ? `in ${symbolLabel(host)}` : "match" };
+    primary = { start: w.start, end: w.end, anchor: region.anchor, label: host ? `in ${symbolLabel(host)}` : "match" };
   } else {
     primary = { start: 1, end: Math.min(lines.length, 20), label: "match" };
   }
