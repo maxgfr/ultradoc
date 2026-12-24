@@ -104,7 +104,11 @@ export async function cachedPageText(dir: string, url: string, opts: FirecrawlOp
   if (cached !== undefined && fresh) return { text: cached, extractor, finalUrl: url, status: 200, ...(about ? { note: about } : {}) };
 
   const res = await fetchAndExtract(url, opts);
-  if (res.text) {
+  // What answers in place of the page is not a new version of it. Without an
+  // earlier copy its text is kept, under the note that says what it is.
+  const door = res.obstacle && res.obstacle.kind !== "paywall";
+  const replaced = door && cached !== undefined && about !== res.note;
+  if (res.text && !replaced) {
     // The engine reports the built-in reader as an ABSENT extractor rather than
     // the string "native", and this value is part of the cache FILENAME — so it
     // is normalised here, at the one place that turns it into a path.
@@ -121,7 +125,7 @@ export async function cachedPageText(dir: string, url: string, opts: FirecrawlOp
   }
   // Refetch failed — fall back to the stale copy rather than dropping the page.
   if (cached !== undefined) {
-    const note = [`served a stale cached copy of ${url} (refetch failed)`, about].filter(Boolean).join(". ");
+    const note = [`served a stale cached copy of ${url} (refetch failed)`, ...(replaced ? [res.note] : []), about].filter(Boolean).join(". ");
     return { text: cached, extractor, finalUrl: url, status: 200, note };
   }
   return res;

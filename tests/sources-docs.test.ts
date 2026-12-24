@@ -148,6 +148,20 @@ describe("external-docs cache TTL", () => {
     expect(second).toMatchObject({ text: first.text, note: first.note });
   });
 
+  it("keeps the copy of a page that now answers with a sign-in page", async () => {
+    seedCache("the guide as it was");
+    const old = Date.now() / 1000 - 200 * 3600;
+    utimesSync(cacheFile, old, old);
+    const login = "<html><body><h1>Sign in</h1><p>Enter your account to read the guide.</p><input type='password'></body></html>";
+    const landed = () => Object.defineProperty(new Response(login, { headers: { "content-type": "text/html" } }), "url", { value: "https://docs.test/login" });
+    vi.stubGlobal("fetch", async () => landed());
+    for (let i = 0; i < 2; i++) {
+      const r = await getDocText(repoDir, url);
+      expect(r.text).toBe("the guide as it was");
+      expect(r.note).toMatch(/stale cached copy.*sign-in page/);
+    }
+  });
+
   it("serves the cached text of a PDF, whichever tool read it", async () => {
     repoDir = mkdtempSync(join(tmpdir(), "ud-extdocs-"));
     const path = process.env.PATH;
