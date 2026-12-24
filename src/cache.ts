@@ -9,7 +9,13 @@ import { MODELS_DIR } from "./index/semantic/model.js";
 // interrupted clone left there is not a repo either.
 const STAGING_DIR = ".partial";
 
-const OWN_FILES: Record<string, RegExp> = { [PAGES_DIR]: /\.v\d+-[a-z]+\.txt$/, [MODELS_DIR]: /^model\.json$/ };
+// What ultradoc writes in each of its folders. A staged clone is named after its
+// slug, the process and four random bytes.
+const OWN_FILES: Record<string, RegExp> = {
+  [PAGES_DIR]: /\.v\d+-[a-z]+\.txt$/,
+  [MODELS_DIR]: /^model\.json$/,
+  [STAGING_DIR]: /-\d+-[0-9a-f]{8}$/,
+};
 
 export interface CacheRepo {
   slug: string;
@@ -134,16 +140,13 @@ export function cleanRepoCache(opts: { all?: boolean; repo?: string }): { remove
     for (const extra of [PAGES_DIR, MODELS_DIR, STAGING_DIR]) {
       const dir = join(root, extra);
       if (!existsSync(dir)) continue;
-      // "models" and "pages" are ordinary names: only the files ultradoc writes
-      // there are removed, and the folder when nothing else is in it.
-      const own = OWN_FILES[extra];
+      // "models" and "pages" are ordinary names: only what ultradoc writes there
+      // is removed, and the folder when nothing else is in it.
+      const own = OWN_FILES[extra]!;
       try {
-        if (!own) rmSync(dir, { recursive: true, force: true });
-        else {
-          for (const name of readdirSync(dir)) if (own.test(name)) rmSync(join(dir, name));
-          if (!readdirSync(dir).length) rmdirSync(dir);
-          else foreign.push(extra);
-        }
+        for (const name of readdirSync(dir)) if (own.test(name)) rmSync(join(dir, name), { recursive: true });
+        if (!readdirSync(dir).length) rmdirSync(dir);
+        else foreign.push(extra);
         if (!existsSync(dir)) removed.push(extra);
       } catch {
         /* skip */

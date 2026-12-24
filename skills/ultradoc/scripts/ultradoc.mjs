@@ -49819,7 +49819,11 @@ function traceEvidence(ctx, name2, asked = {}) {
 import { existsSync as existsSync27, readdirSync as readdirSync8, rmdirSync as rmdirSync5, rmSync as rmSync11, statSync as statSync20 } from "fs";
 import { join as join56 } from "path";
 var STAGING_DIR = ".partial";
-var OWN_FILES = { [PAGES_DIR]: /\.v\d+-[a-z]+\.txt$/, [MODELS_DIR]: /^model\.json$/ };
+var OWN_FILES = {
+  [PAGES_DIR]: /\.v\d+-[a-z]+\.txt$/,
+  [MODELS_DIR]: /^model\.json$/,
+  [STAGING_DIR]: /-\d+-[0-9a-f]{8}$/
+};
 function dirSize(dir) {
   let total = 0;
   let entries;
@@ -49898,12 +49902,9 @@ function cleanRepoCache(opts) {
       if (!existsSync27(dir)) continue;
       const own = OWN_FILES[extra];
       try {
-        if (!own) rmSync11(dir, { recursive: true, force: true });
-        else {
-          for (const name2 of readdirSync8(dir)) if (own.test(name2)) rmSync11(join56(dir, name2));
-          if (!readdirSync8(dir).length) rmdirSync5(dir);
-          else foreign.push(extra);
-        }
+        for (const name2 of readdirSync8(dir)) if (own.test(name2)) rmSync11(join56(dir, name2), { recursive: true });
+        if (!readdirSync8(dir).length) rmdirSync5(dir);
+        else foreign.push(extra);
         if (!existsSync27(dir)) removed.push(extra);
       } catch {
       }

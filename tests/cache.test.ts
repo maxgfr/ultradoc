@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -67,10 +67,18 @@ describe("cacheStatus / cleanRepoCache", () => {
 
   it("does not count an unfinished clone as a repo, and still cleans it", () => {
     fakeRepo("github.com-a-b");
-    fakeRepo(".partial");
+    fakeRepo(".partial/github.com-a-b-4242-0123abcd");
     expect(cacheStatus().repos.map((r) => r.slug)).toEqual(["github.com-a-b"]);
     cleanRepoCache({ all: true });
     expect(existsSync(join(root, ".partial"))).toBe(false);
+  });
+
+  it("cleans the unfinished clones and nothing else beside them", () => {
+    fakeRepo(".partial/github.com-a-b-4242-0123abcd");
+    writeFileSync(join(root, ".partial", "draft"), "mine");
+    const { kept } = cleanRepoCache({ all: true });
+    expect(readdirSync(join(root, ".partial"))).toEqual(["draft"]);
+    expect(kept).toEqual([".partial"]);
   });
 
   it("clean --all removes every repo", () => {
