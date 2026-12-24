@@ -133,6 +133,20 @@ describe("external-docs cache TTL", () => {
     expect(r.text).toContain("fresh body");
   });
 
+  it("says of a cached sign-in page what it said when it fetched it", async () => {
+    repoDir = mkdtempSync(join(tmpdir(), "ud-extdocs-"));
+    const login = "<html><body><h1>Sign in</h1><p>Enter your account to read the guide.</p><input type='password'></body></html>";
+    const landed = () => Object.defineProperty(new Response(login, { headers: { "content-type": "text/html" } }), "url", { value: "https://docs.test/login" });
+    const fetchMock = vi.fn(async () => landed());
+    vi.stubGlobal("fetch", fetchMock);
+    const first = await getDocText(repoDir, url);
+    expect(first.note).toContain("sign-in page");
+    const calls = fetchMock.mock.calls.length;
+    const second = await getDocText(repoDir, url);
+    expect(fetchMock).toHaveBeenCalledTimes(calls);
+    expect(second).toMatchObject({ text: first.text, note: first.note });
+  });
+
   it("falls back to the stale copy with a note when the refetch fails", async () => {
     seedCache("stale but usable");
     const old = Date.now() / 1000 - 200 * 3600;

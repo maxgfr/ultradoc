@@ -47108,7 +47108,7 @@ import { join as join48 } from "path";
 
 // src/sources/page-cache.ts
 import { createHash as createHash8 } from "crypto";
-import { existsSync as existsSync21, mkdirSync as mkdirSync15, readFileSync as readFileSync30, statSync as statSync18, writeFileSync as writeFileSync12 } from "fs";
+import { existsSync as existsSync21, mkdirSync as mkdirSync15, readFileSync as readFileSync30, rmSync as rmSync10, statSync as statSync18, writeFileSync as writeFileSync12 } from "fs";
 import { join as join47 } from "path";
 
 // src/sources/firecrawl.ts
@@ -47122,6 +47122,14 @@ function pageCacheFile(dir, url, extractor) {
   return join47(dir, `${url.replace(/[^a-z0-9]+/gi, "_").slice(0, 100)}-${hash}.${CACHE_GEN}-${extractor}.txt`);
 }
 var PAGES_DIR = "pages";
+var noteFile = (page) => page.replace(/\.(v\d+-[^./]+\.txt)$/, ".note.$1");
+function storedNote(page) {
+  try {
+    return readFileSync30(noteFile(page), "utf8").trim() || void 0;
+  } catch {
+    return void 0;
+  }
+}
 function webPageCacheDir() {
   return join47(cacheRoot(), PAGES_DIR);
 }
@@ -47143,7 +47151,8 @@ async function cachedPageText(dir, url, opts = {}) {
     }
   } catch {
   }
-  if (cached !== void 0 && fresh2) return { text: cached, extractor: asExtractor(planned), finalUrl: url, status: 200 };
+  const about = cached === void 0 ? void 0 : storedNote(file);
+  if (cached !== void 0 && fresh2) return { text: cached, extractor: asExtractor(planned), finalUrl: url, status: 200, ...about ? { note: about } : {} };
   const res = await fetchAndExtract(url, opts);
   if (res.text) {
     const actual = res.extractor ?? EXTRACTOR_NATIVE;
@@ -47151,12 +47160,16 @@ async function cachedPageText(dir, url, opts = {}) {
     try {
       mkdirSync15(dir, { recursive: true });
       writeFileSync12(out2, res.text);
+      if (res.note) writeFileSync12(noteFile(out2), res.note);
+      else rmSync10(noteFile(out2), { force: true });
     } catch {
     }
     return res;
   }
-  if (cached !== void 0)
-    return { text: cached, extractor: asExtractor(planned), finalUrl: url, status: 200, note: `served a stale cached copy of ${url} (refetch failed)` };
+  if (cached !== void 0) {
+    const note = [`served a stale cached copy of ${url} (refetch failed)`, about].filter(Boolean).join(". ");
+    return { text: cached, extractor: asExtractor(planned), finalUrl: url, status: 200, note };
+  }
   return res;
 }
 
@@ -49780,7 +49793,7 @@ function traceEvidence(ctx, name2, asked = {}) {
 }
 
 // src/cache.ts
-import { existsSync as existsSync27, readdirSync as readdirSync8, rmdirSync as rmdirSync5, rmSync as rmSync10, statSync as statSync20 } from "fs";
+import { existsSync as existsSync27, readdirSync as readdirSync8, rmdirSync as rmdirSync5, rmSync as rmSync11, statSync as statSync20 } from "fs";
 import { join as join56 } from "path";
 var STAGING_DIR = ".partial";
 var OWN_FILES = { [PAGES_DIR]: /\.v\d+-[a-z]+\.txt$/, [MODELS_DIR]: /^model\.json$/ };
@@ -49847,7 +49860,7 @@ function cleanRepoCache(opts) {
     const { repos, foreign } = cacheStatus();
     for (const r of repos) {
       try {
-        rmSync10(r.dir, { recursive: true, force: true });
+        rmSync11(r.dir, { recursive: true, force: true });
         removed.push(r.slug);
       } catch {
       }
@@ -49857,9 +49870,9 @@ function cleanRepoCache(opts) {
       if (!existsSync27(dir)) continue;
       const own = OWN_FILES[extra];
       try {
-        if (!own) rmSync10(dir, { recursive: true, force: true });
+        if (!own) rmSync11(dir, { recursive: true, force: true });
         else {
-          for (const name2 of readdirSync8(dir)) if (own.test(name2)) rmSync10(join56(dir, name2));
+          for (const name2 of readdirSync8(dir)) if (own.test(name2)) rmSync11(join56(dir, name2));
           if (!readdirSync8(dir).length) rmdirSync5(dir);
           else foreign.push(extra);
         }
@@ -49874,7 +49887,7 @@ function cleanRepoCache(opts) {
     const dir = join56(root, slug);
     if (existsSync27(dir)) {
       if (!isOwnClone(dir)) return { removed, kept: [slug] };
-      rmSync10(dir, { recursive: true, force: true });
+      rmSync11(dir, { recursive: true, force: true });
       removed.push(slug);
     }
   }

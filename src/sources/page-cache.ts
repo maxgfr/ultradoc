@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cacheRoot, extdocsTtlMs } from "../config.js";
 import { type ExtractResult, fetchAndExtract } from "./fetch.js";
@@ -30,6 +30,19 @@ export function pageCacheFile(dir: string, url: string, extractor: string): stri
 // cache.ts must both skip it when listing repos AND clear it on `clean --all`;
 // a second literal in that file is exactly how the two drift apart.
 export const PAGES_DIR = "pages";
+
+// What the fetch said about a text (a sign-in page answered, the text is cut) is
+// kept beside it: served from the cache, the text is no more the page asked for
+// than it was the first time.
+const noteFile = (page: string): string => page.replace(/\.(v\d+-[^./]+\.txt)$/, ".note.$1");
+
+function storedNote(page: string): string | undefined {
+  try {
+    return readFileSync(noteFile(page), "utf8").trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 // Web pages are not repo-specific, and `web --url` runs with no clone at all —
 // so they cache under the shared cache root rather than beside a checkout.
@@ -72,7 +85,8 @@ export async function cachedPageText(dir: string, url: string, opts: FirecrawlOp
   } catch {
     /* fall through to a live fetch */
   }
-  if (cached !== undefined && fresh) return { text: cached, extractor: asExtractor(planned), finalUrl: url, status: 200 };
+  const about = cached === undefined ? undefined : storedNote(file);
+  if (cached !== undefined && fresh) return { text: cached, extractor: asExtractor(planned), finalUrl: url, status: 200, ...(about ? { note: about } : {}) };
 
   const res = await fetchAndExtract(url, opts);
   if (res.text) {
@@ -84,13 +98,17 @@ export async function cachedPageText(dir: string, url: string, opts: FirecrawlOp
     try {
       mkdirSync(dir, { recursive: true });
       writeFileSync(out, res.text);
+      if (res.note) writeFileSync(noteFile(out), res.note);
+      else rmSync(noteFile(out), { force: true });
     } catch {
       /* caching is best-effort */
     }
     return res;
   }
   // Refetch failed — fall back to the stale copy rather than dropping the page.
-  if (cached !== undefined)
-    return { text: cached, extractor: asExtractor(planned), finalUrl: url, status: 200, note: `served a stale cached copy of ${url} (refetch failed)` };
+  if (cached !== undefined) {
+    const note = [`served a stale cached copy of ${url} (refetch failed)`, about].filter(Boolean).join(". ");
+    return { text: cached, extractor: asExtractor(planned), finalUrl: url, status: 200, note };
+  }
   return res;
 }
