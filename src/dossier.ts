@@ -282,7 +282,9 @@ function assertSameScope(dir: string, run: DossierMeta, drill: DossierMeta): voi
 }
 
 function sameRepo(a: DossierMeta, b: DossierMeta): boolean {
-  if (a.repo === b.repo) return true;
+  // Two local paths spelled alike are one folder only when read from one place.
+  const local = a.host === "local" && b.host === "local";
+  if (a.repo === b.repo && !(local && a.repoDir && b.repoDir)) return true;
   if (a.repoDir && b.repoDir) {
     try {
       return realpathSync(a.repoDir) === realpathSync(b.repoDir);

@@ -46019,7 +46019,8 @@ function assertSameScope(dir, run3, drill) {
   throw new Error(`this drill read ${read2}, the run in ${dir} is limited to package ${run3.pkg}: pass --package ${run3.pkg}, or start another run with \`ask\``);
 }
 function sameRepo(a, b) {
-  if (a.repo === b.repo) return true;
+  const local2 = a.host === "local" && b.host === "local";
+  if (a.repo === b.repo && !(local2 && a.repoDir && b.repoDir)) return true;
   if (a.repoDir && b.repoDir) {
     try {
       return realpathSync10(a.repoDir) === realpathSync10(b.repoDir);

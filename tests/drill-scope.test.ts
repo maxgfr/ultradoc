@@ -53,6 +53,27 @@ describe("a drill added to a run stays in its scope", () => {
   });
 });
 
+describe("a drill of a local path spelled like the run's", () => {
+  it("is refused when the path is another folder", async () => {
+    for (const at of ["one", "two"]) {
+      mkdirSync(join(root, at, "repo"), { recursive: true });
+      writeFileSync(join(root, at, "repo", "a.ts"), `export function example(): string {\n  return "${at}";\n}\n`);
+    }
+    const from = process.cwd();
+    try {
+      process.chdir(join(root, "one"));
+      expect((await cli("ask", "--repo", "./repo", "--sources", "code", "--q", "example", "--out", run)).code).toBe(0);
+      expect((await cli("code", "--repo", "./repo", "--q", "example", "--run", run)).code).toBe(0);
+      process.chdir(join(root, "two"));
+      const r = await cli("code", "--repo", "./repo", "--q", "example", "--run", run);
+      expect(r.code).toBe(1);
+      expect(readFileSync(join(run, "evidence.json"), "utf8")).not.toContain("two");
+    } finally {
+      process.chdir(from);
+    }
+  });
+});
+
 describe("--json does not hide a failed search", () => {
   it("writes the notes on stderr and the dossier to --out", async () => {
     stubCommand(join(root, "bin"), "gh", 'echo \'{"incomplete_results":true,"items":[]}\'');
