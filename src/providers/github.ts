@@ -1,7 +1,7 @@
 import type { RepoRef } from "../types.js";
 import { sh, have, rankedKeywords } from "../util.js";
 import { httpGet } from "../sources/fetch.js";
-import { failedWith, ghAuthHeaders, partialNotes, rerank, uniqueAttempts, withRankScores } from "./shared.js";
+import { failedWith, ghAuthHeaders, ghHostArgs, githubApi, partialNotes, rerank, uniqueAttempts, withRankScores } from "./shared.js";
 import type { Provider, RawItem, IssueKind } from "./registry.js";
 
 // Re-exported for tests and for discussions.ts, which share the coverage rerank.
@@ -56,7 +56,21 @@ async function query(ref: RepoRef, terms: string[], kind: IssueKind, perSource: 
   const q = `repo:${ref.owner}/${ref.repo} type:${kind} ${terms.join(" ")}`.trim();
 
   if (have("gh")) {
-    const res = sh("gh", ["api", "-X", "GET", "search/issues", "-f", `q=${q}`, "-f", `per_page=${perSource}`, "-f", "sort=updated", "-f", "order=desc"]);
+    const res = sh("gh", [
+      "api",
+      ...ghHostArgs(ref.host),
+      "-X",
+      "GET",
+      "search/issues",
+      "-f",
+      `q=${q}`,
+      "-f",
+      `per_page=${perSource}`,
+      "-f",
+      "sort=updated",
+      "-f",
+      "order=desc",
+    ]);
     if (res.ok) {
       try {
         return readPage(res.stdout, kind);
@@ -66,8 +80,8 @@ async function query(ref: RepoRef, terms: string[], kind: IssueKind, perSource: 
     }
   }
 
-  const url = `https://api.github.com/search/issues?q=${encodeURIComponent(q)}` + `&per_page=${perSource}&sort=updated&order=desc`;
-  const r = await httpGet(url, { accept: "application/vnd.github+json", headers: ghAuthHeaders(), retries: 2 });
+  const url = `${githubApi(ref)}/search/issues?q=${encodeURIComponent(q)}` + `&per_page=${perSource}&sort=updated&order=desc`;
+  const r = await httpGet(url, { accept: "application/vnd.github+json", headers: ghAuthHeaders(ref.host), retries: 2 });
   if (!r.ok) {
     const hint = r.rateLimited
       ? `GitHub search rate-limited (keyless ~10/min). Set GITHUB_TOKEN, run \`gh auth login\`, or retry in ~60s.`

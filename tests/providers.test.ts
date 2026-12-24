@@ -1,9 +1,16 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { rerank, github } from "../src/providers/github.js";
 import { providerFor } from "../src/providers/registry.js";
 import { assignIds } from "../src/dossier.js";
 import * as util from "../src/util.js";
-import type { EvidenceItem, RepoRef } from "../src/types.js";
+import { resolveRepo } from "../src/clone.js";
+import { discussionsSource } from "../src/sources/discussions.js";
+import { releasesSource } from "../src/sources/releases.js";
+import type { EvidenceItem, RepoRef, RunContext } from "../src/types.js";
+import { stubCommand } from "./helpers/cli.js";
 
 type RawItem = Omit<EvidenceItem, "id">;
 
@@ -129,5 +136,43 @@ describe("github rate-limit short-circuit", () => {
     expect(out.notes.join(" ")).toMatch(/rate-limited/i);
     // A single rate-limited precise query ends the whole search (no 12-call burst).
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a repository on a GitHub Enterprise server", () => {
+  const path = process.env.PATH;
+  afterEach(() => {
+    process.env.PATH = path;
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("is asked about on that server, without the token of github.com", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ud-ghe-"));
+    stubCommand(dir, "gh", `echo "$1 $2 $3" >> '${dir}/gh.log'\nexit 1`);
+    vi.stubEnv("GITHUB_TOKEN", "MARKER-token");
+    const requests: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      requests.push(`${url} ${JSON.stringify([...new Headers(init?.headers)])}`);
+      return new Response("{}", { status: 404 });
+    });
+    const ask = async (repo: string) => {
+      const repoRef = resolveRepo(repo);
+      const ctx = { repoRef, repoDir: dir, index: { docFiles: [] }, options: { question: "retry backoff", perSource: 3 } } as unknown as RunContext;
+      await github.search(repoRef, "retry backoff", "issue", 3);
+      await releasesSource(ctx);
+      await discussionsSource(ctx);
+    };
+    await ask("https://github.corp.example/team/app");
+    expect(requests.length).toBeGreaterThan(1);
+    expect(requests.filter((r) => !r.startsWith("https://github.corp.example/api/v3/"))).toEqual([]);
+    expect(requests.join("\n")).not.toContain("MARKER-token");
+    const calls = readFileSync(join(dir, "gh.log"), "utf8").trim().split("\n");
+    expect(calls.filter((c) => !c.includes("--hostname github.corp.example"))).toEqual([]);
+
+    requests.length = 0;
+    await ask("https://github.com/team/app");
+    expect(requests.filter((r) => !r.startsWith("https://api.github.com/") || !r.includes("MARKER-token"))).toEqual([]);
+    rmSync(dir, { recursive: true, force: true });
   });
 });

@@ -3,7 +3,7 @@ import type { RunContext, SourceResult, EvidenceItem } from "../types.js";
 import { readText } from "../walk.js";
 import { keywords as extractKeywords, sh, have, topicWords } from "../util.js";
 import { httpGet } from "./fetch.js";
-import { failedWith, ghAuthHeaders } from "../providers/shared.js";
+import { failedWith, ghAuthHeaders, ghHostArgs, githubApi } from "../providers/shared.js";
 import { LIMITS } from "../config.js";
 import { fileUrl } from "../source-url.js";
 
@@ -119,13 +119,13 @@ async function githubReleases(ctx: RunContext, kws: string[]): Promise<{ items: 
   let body: string | undefined;
   const perPage = LIMITS.releasesFetched;
   if (have("gh")) {
-    const res = sh("gh", ["api", `repos/${ref.owner}/${ref.repo}/releases?per_page=${perPage}`]);
+    const res = sh("gh", ["api", ...ghHostArgs(ref.host), `repos/${ref.owner}/${ref.repo}/releases?per_page=${perPage}`]);
     if (res.ok) body = res.stdout;
   }
   if (!body) {
-    const r = await httpGet(`https://api.github.com/repos/${ref.owner}/${ref.repo}/releases?per_page=${perPage}`, {
+    const r = await httpGet(`${githubApi(ref)}/repos/${ref.owner}/${ref.repo}/releases?per_page=${perPage}`, {
       accept: "application/vnd.github+json",
-      headers: ghAuthHeaders(),
+      headers: ghAuthHeaders(ref.host),
       retries: 2,
     });
     if (!r.ok) {

@@ -1,9 +1,27 @@
+import type { RepoRef } from "../types.js";
+import { apiBase, forgeAuthHeaders } from "../engine.js";
 import type { RawItem } from "./registry.js";
+
+// An Enterprise server has its own API and its own accounts: what is asked about
+// a repository of it must not go to github.com.
+const onGithubCom = (host: string): boolean => /(^|\.)github\.com$/i.test(host);
+
+export function githubApi(ref: RepoRef): string {
+  return onGithubCom(ref.host) ? "https://api.github.com" : apiBase(ref, { kind: "github" });
+}
+
+/** What tells `gh api` which server to ask. */
+export function ghHostArgs(host: string): string[] {
+  return onGithubCom(host) ? [] : ["--hostname", host];
+}
 
 // Optional GitHub auth as a keyless-by-default enhancer: when GITHUB_TOKEN is
 // set, send it on the public REST fallback so a run isn't capped at the ~10
 // req/min unauthenticated search limit. Absent → no header, unchanged behavior.
-export function ghAuthHeaders(): Record<string, string> {
+// It is a token of github.com: another host gets it only when ULTRADOC_FORGE_HOSTS
+// names that host.
+export function ghAuthHeaders(host: string): Record<string, string> {
+  if (!onGithubCom(host)) return forgeAuthHeaders("github", host);
   const token = process.env.GITHUB_TOKEN?.trim();
   return token ? { authorization: `Bearer ${token}` } : {};
 }

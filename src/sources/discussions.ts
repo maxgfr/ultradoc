@@ -1,6 +1,6 @@
-import type { RunContext, SourceResult, EvidenceItem } from "../types.js";
+import type { RunContext, SourceResult, EvidenceItem, RepoRef } from "../types.js";
 import { sh, have, rankedKeywords } from "../util.js";
-import { partialNotes, rerank, withRankScores } from "../providers/shared.js";
+import { ghHostArgs, partialNotes, rerank, withRankScores } from "../providers/shared.js";
 
 type RawItem = Omit<EvidenceItem, "id">;
 
@@ -52,8 +52,18 @@ const FAILED = "GitHub Discussions search failed (gh api graphql): gh is not log
 // Named searchDiscussions, not search: the engine exports a `search()` of its
 // own (open-web discovery), and a bare `search` here reads like it at every call
 // site while doing something else entirely.
-function searchDiscussions(owner: string, repo: string, terms: string[], n: number): RawItem[] | undefined {
-  const res = sh("gh", ["api", "graphql", "-f", `query=${QUERY}`, "-f", `q=repo:${owner}/${repo} ${terms.join(" ")}`, "-F", `n=${n}`]);
+function searchDiscussions(ref: RepoRef, terms: string[], n: number): RawItem[] | undefined {
+  const res = sh("gh", [
+    "api",
+    ...ghHostArgs(ref.host),
+    "graphql",
+    "-f",
+    `query=${QUERY}`,
+    "-f",
+    `q=repo:${ref.owner}/${ref.repo} ${terms.join(" ")}`,
+    "-F",
+    `n=${n}`,
+  ]);
   if (!res.ok) return undefined;
   try {
     const nodes = JSON.parse(res.stdout)?.data?.search?.nodes;
@@ -90,7 +100,7 @@ export async function discussionsSource(ctx: RunContext): Promise<SourceResult> 
   const per = ctx.options.perSource;
   for (const terms of [ranked.slice(0, 3), ranked.slice(0, 2)]) {
     if (terms.length === 0) continue;
-    const items = searchDiscussions(ref.owner, ref.repo, terms, per * 2);
+    const items = searchDiscussions(ref, terms, per * 2);
     if (items === undefined) {
       return { source: "discussion", items: [], notes: [FAILED] };
     }
@@ -101,7 +111,7 @@ export async function discussionsSource(ctx: RunContext): Promise<SourceResult> 
   const seen = new Map<string, RawItem>();
   let failed = false;
   for (const t of ranked.slice(0, 3)) {
-    const items = searchDiscussions(ref.owner, ref.repo, [t], per * 2);
+    const items = searchDiscussions(ref, [t], per * 2);
     if (!items) failed = true;
     for (const it of items ?? []) if (!seen.has(it.ref)) seen.set(it.ref, it);
   }
