@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here, generated automatically from the [Conventional Commits](https://www.conventionalcommits.org/) by [semantic-release](https://github.com/semantic-release/semantic-release).
 
+## [2.34.6](https://github.com/maxgfr/ultradoc/compare/v2.34.5...v2.34.6) (2026-12-24)
+
+
+### Bug Fixes
+
+* **cache:** leave a checkout that holds unpushed commits when cleaning ([dae78d5](https://github.com/maxgfr/ultradoc/commit/dae78d51c3769fe676882027454576177d584df5))
+
 ## [2.34.5](https://github.com/maxgfr/ultradoc/compare/v2.34.4...v2.34.5) (2026-12-24)
 
 
