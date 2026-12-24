@@ -201,14 +201,16 @@ export interface OverviewResult {
 }
 
 // Write the overview beside the structural index, reusing it while the clone
-// stays at the same commit (unless `refresh`). `out` overrides the file path.
+// stays at the same commit, and a local one at the same index (unless `refresh`). `out` overrides the file path.
 export function ensureOverview(index: StructuralIndex, ref: RepoRef, repoDir: string, opts: { refresh?: boolean; out?: string } = {}): OverviewResult {
   const path = opts.out ?? overviewPath(repoDir);
   if (!opts.refresh && existsSync(path)) {
     try {
       const existing = readFileSync(path, "utf8");
       const commit = CACHE_MARK.exec(existing)?.[1];
-      if (commit && commit === (index.commit ?? "unknown")) {
+      // A local checkout is edited without its commit moving.
+      const current = !ref.isLocal || existing.includes(`**Generated:** ${index.builtAt} `);
+      if (commit && commit === (index.commit ?? "unknown") && current) {
         return { path, markdown: existing, cached: true };
       }
     } catch {

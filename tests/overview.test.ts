@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { rmSync, existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { buildIndex } from "../src/index/structural.js";
 import { renderOverview, ensureOverview, overviewPath } from "../src/overview.js";
 import { resolveRepo } from "../src/clone.js";
@@ -56,5 +57,17 @@ describe("ensureOverview", () => {
     // Other test files build indexes on this fixture concurrently — only remove
     // the file this test owns.
     rmSync(path, { force: true });
+  });
+
+  it("is written again after an edit of a local folder", () => {
+    const repo = mkdtempSync(join(tmpdir(), "ud-overview-"));
+    const ref = resolveRepo(repo);
+    writeFileSync(join(repo, "a.ts"), "export const before = 1;\n");
+    ensureOverview(buildIndex(repo, ref.slug), ref, repo);
+    writeFileSync(join(repo, "a.ts"), "export const after = 1;\n");
+    const edited = { ...buildIndex(repo, ref.slug), builtAt: "2030-01-01T00:00:00.000Z" };
+    expect(ensureOverview(edited, ref, repo).markdown).toContain("`after`");
+    expect(ensureOverview(edited, ref, repo).cached).toBe(true);
+    rmSync(repo, { recursive: true, force: true });
   });
 });
