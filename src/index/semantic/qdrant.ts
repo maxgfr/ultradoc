@@ -4,7 +4,7 @@ import type { RunContext, EvidenceItem } from "../../types.js";
 import { embedOne } from "../../engine.js";
 import { readText } from "../../walk.js";
 import { httpGet, httpJson } from "../../sources/fetch.js";
-import { mapLimit } from "../../util.js";
+import { clip, mapLimit } from "../../util.js";
 import { LIMITS } from "../../config.js";
 import { fileUrl } from "../../source-url.js";
 
@@ -21,6 +21,7 @@ const QDRANT = (process.env.ULTRADOC_QDRANT || "http://localhost:6333").replace(
 const OLLAMA = (process.env.ULTRADOC_OLLAMA || "http://localhost:11434").replace(/\/$/, "");
 export const EMBED_MODEL = process.env.ULTRADOC_EMBED_MODEL || "nomic-embed-text";
 const MAX_CHUNKS = LIMITS.embedChunks;
+const SNIPPET_CHARS = 1500;
 
 interface Chunk {
   rel: string;
@@ -202,7 +203,7 @@ async function buildIfNeeded(ctx: RunContext): Promise<{ name: string; notes: st
     const vector = vectors[i];
     if (!vector) continue;
     const c = chunks[i]!;
-    points.push({ id: i + 1, vector, payload: { rel: c.rel, start: c.start, end: c.end, isDoc: c.isDoc, snippet: c.text.slice(0, 1500) } });
+    points.push({ id: i + 1, vector, payload: { rel: c.rel, start: c.start, end: c.end, isDoc: c.isDoc, snippet: c.text.slice(0, SNIPPET_CHARS) } });
     if (points.length >= 64 && !(await flush())) return { error: "failed to upsert vectors to Qdrant" };
   }
   if (!(await flush())) return { error: "failed to upsert vectors to Qdrant" };
@@ -254,6 +255,9 @@ export async function qdrantSearch(ctx: RunContext): Promise<SemanticResult> {
 
   const items = (res.data?.result ?? []).map((hit: any) => {
     const p = hit.payload ?? {};
+    // Read from the lines the location names, and marked when cut: that is what
+    // `check` compares. The payload holds a start of the chunk without a mark.
+    const lines = readText(join(ctx.repoDir, String(p.rel)))?.split(/\r?\n/);
     const loc = `${p.rel}:${p.start}-${p.end}`;
     return {
       source: "code" as const,
@@ -261,7 +265,7 @@ export async function qdrantSearch(ctx: RunContext): Promise<SemanticResult> {
       ref: p.rel,
       location: loc,
       score: Number((hit.score ?? 0).toFixed(4)),
-      snippet: p.snippet ?? "",
+      snippet: lines ? clip(lines.slice(p.start - 1, p.end).join("\n"), SNIPPET_CHARS) : (p.snippet ?? ""),
       url: fileUrl(ctx.repoRef, ctx.index.commit, String(p.rel), { start: p.start, end: p.end }),
       meta: { semantic: true },
     };
