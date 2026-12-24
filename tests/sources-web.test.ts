@@ -79,4 +79,18 @@ describe("webFetchUrls", () => {
     expect(notes.join(" ")).toContain(`Read 3 of the 5 pages asked for (half of the per-source limit); not read: ${urls[3]}, ${urls[4]}.`);
     expect((await webFetchUrls(urls.slice(0, 3), "retry", 6)).notes).toEqual([]);
   });
+
+  it("reads the pages side by side and keeps their order", async () => {
+    let open = 0;
+    let most = 0;
+    vi.stubGlobal("fetch", async (url: string) => {
+      most = Math.max(most, ++open);
+      await new Promise((ok) => setTimeout(ok, String(url) === urls[0] ? 60 : 10));
+      open--;
+      return page(String(url));
+    });
+    const { items } = await webFetchUrls(urls.slice(0, 3), "retry", 6);
+    expect(items.map((i) => i.ref)).toEqual(urls.slice(0, 3));
+    expect(most).toBe(3);
+  });
 });

@@ -1,6 +1,6 @@
 import type { RunContext, SourceResult, EvidenceItem, WebEngineInput } from "../types.js";
 import { normalizeWebEngine } from "../types.js";
-import { keywords } from "../util.js";
+import { keywords, mapLimit } from "../util.js";
 import { httpGet, excerptsFromText } from "./fetch.js";
 import { type FirecrawlOptions, firecrawlBase, searchViaFirecrawl } from "./firecrawl.js";
 import { cachedPageText, webPageCacheDir } from "./page-cache.js";
@@ -129,6 +129,8 @@ export async function discover(
   return { urls: [], via: "none", notes };
 }
 
+const PAGES_AT_ONCE = 4;
+
 // How many pages one question reads.
 const pagesPerQuestion = (perSource: number): number => Math.max(1, Math.ceil(perSource / 2));
 
@@ -148,8 +150,8 @@ export async function webFetchUrls(
   const max = pagesPerQuestion(perSource);
   if (urls.length > max)
     notes.push(`Read ${max} of the ${urls.length} pages asked for (half of the per-source limit); not read: ${urls.slice(max).join(", ")}.`);
-  for (const url of urls.slice(0, max)) {
-    const { text, note } = await cachedPageText(webPageCacheDir(), url, opts);
+  const pages = await mapLimit(urls.slice(0, max), PAGES_AT_ONCE, async (url) => ({ url, ...(await cachedPageText(webPageCacheDir(), url, opts)) }));
+  for (const { url, text, note } of pages) {
     if (note) notes.push(note);
     if (!text) continue;
     const ex = excerptsFromText(text, url, `Web — ${url}`, "web", question, perSource);
