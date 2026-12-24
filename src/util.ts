@@ -25,6 +25,16 @@ export { writeFileAtomic } from "./engine.js";
 // this repo reads either way.
 export { type ShResult, sh, have } from "./engine.js";
 
+/** One run of `work` for all the callers that ask for `key` while it is under way. */
+export function shared<T>(pending: Map<string, Promise<T>>, key: string, work: () => Promise<T>): Promise<T> {
+  let run = pending.get(key);
+  if (!run) {
+    run = work().finally(() => pending.delete(key));
+    pending.set(key, run);
+  }
+  return run;
+}
+
 // Truncate a string to a max length with an ellipsis marker, for snippets.
 export function clip(s: string, max: number): string {
   if (s.length <= max) return s;

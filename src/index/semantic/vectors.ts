@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { EvidenceItem, RunContext } from "../../types.js";
 import { CACHE_DIR_NAME } from "../../config.js";
+import { shared } from "../../util.js";
 import { readText } from "../../walk.js";
 import { deserializeEmbeddings, intDot, serializeEmbeddings, type EmbeddingIndex, type RepoScan } from "../../vendor/codeindex-engine.mjs";
 import { repoScan } from "../scan.js";
@@ -86,17 +87,23 @@ function rankRecords(index: EmbeddingIndex, queryVec: Int8Array, limit: number):
   return scored.filter((s) => !seen.has(s.file) && seen.add(s.file)).slice(0, limit);
 }
 
+// The sections of `doc` ask at the same time.
+const building = new Map<string, Promise<EmbeddingIndex>>();
+
 export async function vectorSearch(ctx: RunContext, enc: Encoder): Promise<SemanticResult> {
   const notes: string[] = [];
 
   const stored = loadPersisted(ctx, enc);
   let index = stored?.index;
   if (!index || !stored?.fresh) {
-    index = await enc.buildIndex(repoScan(ctx.repoDir), index);
+    index = await shared(building, JSON.stringify([ctx.repoDir, enc.tier, enc.modelId, treeOf(ctx)]), async () => {
+      const built = await enc.buildIndex(repoScan(ctx.repoDir), stored?.index);
+      if (built.records.length) persist(ctx, enc, built);
+      return built;
+    });
     if (!index.records.length) {
       return { available: false, items: [], notes: ["Semantic mode unavailable (nothing embeddable in this repo); used Tier-1 lexical + structural search."] };
     }
-    persist(ctx, enc, index);
   }
 
   const queryVec = await enc.encodeQuery(ctx.options.question);

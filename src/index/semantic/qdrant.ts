@@ -5,7 +5,7 @@ import type { RunContext, EvidenceItem } from "../../types.js";
 import { embedOne } from "../../engine.js";
 import { readText } from "../../walk.js";
 import { httpGet, httpJson } from "../../sources/fetch.js";
-import { clip, mapLimit } from "../../util.js";
+import { clip, mapLimit, shared } from "../../util.js";
 import { LIMITS } from "../../config.js";
 import { fileUrl } from "../../source-url.js";
 
@@ -135,7 +135,11 @@ async function collectionExists(name: string): Promise<boolean> {
 // Build the per-repo vector collection if it isn't already present for this
 // commit: chunk code (at symbol boundaries) + docs, embed the chunks in
 // parallel, upsert into Qdrant. Returns notes when the index is partial.
-async function buildIfNeeded(ctx: RunContext): Promise<{ name: string; notes: string[] } | { error: string }> {
+type Built = { name: string; notes: string[] } | { error: string };
+// The sections of `doc` ask at the same time, and a build starts by deleting.
+const building = new Map<string, Promise<Built>>();
+
+async function buildIfNeeded(ctx: RunContext): Promise<Built> {
   const name = collectionName(ctx.repoRef.slug, ctx.repoDir);
   const marker = markerPath(ctx.repoDir);
   const commit = ctx.index.commit ?? "HEAD";
@@ -246,7 +250,7 @@ export async function qdrantSearch(ctx: RunContext): Promise<SemanticResult> {
   if (!(await reachable(QDRANT))) return fallbackNote(`Qdrant not reachable at ${QDRANT} — run \`ultradoc semantic up\``);
   if (!(await reachable(OLLAMA, "/api/tags"))) return fallbackNote(`Ollama not reachable at ${OLLAMA}`);
 
-  const built = await buildIfNeeded(ctx);
+  const built = await shared(building, ctx.repoDir, () => buildIfNeeded(ctx));
   if ("error" in built) return fallbackNote(built.error);
   const buildNotes = built.notes;
 

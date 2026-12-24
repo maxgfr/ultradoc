@@ -41,10 +41,13 @@ describe("endpoint tier", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  const contextFor = (question: string) => {
+    const options = { sources: ["code" as const], semantic: true, semanticTier: "endpoint" as const, webEngine: "auto" as const, json: false, refresh: false };
+    return buildContext({ ...options, repo: dir, question, perSource: 1 });
+  };
   const search = async (question: string) => {
     resetScanCache(); // a question is a process of its own
-    const options = { sources: ["code" as const], semantic: true, semanticTier: "endpoint" as const, webEngine: "auto" as const, json: false, refresh: false };
-    return (await semanticSearch(await buildContext({ ...options, repo: dir, question, perSource: 1 }))).items;
+    return (await semanticSearch(await contextFor(question))).items;
   };
 
   it("does not compare a question with the vectors of another model", async () => {
@@ -61,5 +64,13 @@ describe("endpoint tier", () => {
     texts = [];
     expect((await search("delay")).map((i) => i.ref)).toEqual(["c.ts"]);
     expect(texts.join("\n")).not.toContain("paint");
+  });
+
+  it("embeds a repository once for the questions asked together", async () => {
+    const ctx = await contextFor("");
+    const ask = (question: string) => semanticSearch({ ...ctx, options: { ...ctx.options, question } });
+    const found = await Promise.all([ask("delay"), ask("the delay"), ask("delay again")]);
+    expect(found.map((r) => r.items.map((i) => i.ref))).toEqual([["a.ts"], ["a.ts"], ["a.ts"]]);
+    expect(texts.filter((t) => t.includes("paint"))).toHaveLength(1);
   });
 });

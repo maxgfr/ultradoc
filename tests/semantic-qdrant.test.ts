@@ -11,6 +11,7 @@ import type { AskOptions } from "../src/types.js";
 // a map, and a search returns the first points of the collection it is asked of.
 describe("docker tier", () => {
   const collections = new Map<string, { payload: unknown }[]>();
+  let embedded: string[] = [];
   let srv: Server;
   let root: string;
   let ask: typeof import("../src/ask.js");
@@ -25,8 +26,11 @@ describe("docker tier", () => {
         const json = body ? JSON.parse(body) : {};
         const name = /collections\/([^/?]+)/.exec(url)?.[1] ?? "";
         let out: unknown = {};
-        if (url.startsWith("/api/embed")) out = { embeddings: [json.input].flat().map((t: string) => [t.length, 1]) };
-        else if (url.includes("/points/search")) out = { result: (collections.get(name) ?? []).slice(0, 3).map((p) => ({ score: 1, payload: p.payload })) };
+        if (url.startsWith("/api/embed")) {
+          const input: string[] = [json.input].flat();
+          embedded.push(...input);
+          out = { embeddings: input.map((t) => [t.length, 1]) };
+        } else if (url.includes("/points/search")) out = { result: (collections.get(name) ?? []).slice(0, 3).map((p) => ({ score: 1, payload: p.payload })) };
         else if (url.includes("/points")) collections.get(name)!.push(...json.points);
         else if (q.method === "DELETE") collections.delete(name);
         else if (q.method === "PUT") collections.set(name, []);
@@ -92,5 +96,12 @@ describe("docker tier", () => {
     await titles(first);
     await titles(second);
     expect((await titles(first)).join("\n")).toContain("firstWay");
+  });
+
+  it("builds the collection once for the questions asked together", async () => {
+    const dir = repoWith("together", "export function together() {\n  return 1;\n}\n");
+    embedded = [];
+    await Promise.all(["x", "y", "z"].map((n) => ask.runAsk(options(dir, join(root, `together-${n}`)))));
+    expect(embedded.filter((t) => t.includes("together()"))).toHaveLength(1);
   });
 });
