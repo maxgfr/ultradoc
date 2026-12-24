@@ -20,7 +20,8 @@ export interface SemanticResult {
 // to localhost.
 const QDRANT = (process.env.ULTRADOC_QDRANT || "http://localhost:6333").replace(/\/$/, "");
 const OLLAMA = (process.env.ULTRADOC_OLLAMA || "http://localhost:11434").replace(/\/$/, "");
-export const EMBED_MODEL = process.env.ULTRADOC_EMBED_MODEL || "nomic-embed-text";
+const DEFAULT_EMBED_MODEL = "nomic-embed-text";
+export const EMBED_MODEL = process.env.ULTRADOC_EMBED_MODEL || DEFAULT_EMBED_MODEL;
 const MAX_CHUNKS = LIMITS.embedChunks;
 const SNIPPET_CHARS = 1500;
 
@@ -144,7 +145,7 @@ async function buildIfNeeded(ctx: RunContext): Promise<{ name: string; notes: st
     try {
       const m = JSON.parse(readFileSync(marker, "utf8"));
       if (typeof m.collection === "string" && m.collection.startsWith("ultradoc_") && m.collection !== name) earlier = m.collection;
-      if (m.collection === name && m.commit === commit && (await collectionExists(name))) {
+      if (m.collection === name && m.commit === commit && (m.model ?? DEFAULT_EMBED_MODEL) === EMBED_MODEL && (await collectionExists(name))) {
         return { name, notes: [] };
       }
     } catch {
@@ -224,7 +225,7 @@ async function buildIfNeeded(ctx: RunContext): Promise<{ name: string; notes: st
   if (!tooHollow) {
     try {
       mkdirSync(dirname(marker), { recursive: true });
-      writeFileSync(marker, JSON.stringify({ collection: name, commit, chunks: chunks.length, dim }));
+      writeFileSync(marker, JSON.stringify({ collection: name, commit, model: EMBED_MODEL, chunks: chunks.length, dim }));
     } catch {
       /* persistence is best-effort */
     }

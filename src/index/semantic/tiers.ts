@@ -3,6 +3,7 @@ import {
   buildEndpointIndex,
   encode,
   encodeQueryViaEndpoint,
+  endpointModelId,
   probeEndpoint,
   resolveEmbedEndpoint,
   type RepoScan,
@@ -25,6 +26,7 @@ export function staticEncoder(): Encoder | undefined {
   if (!model) return undefined;
   return {
     tier: "static",
+    modelId: model.modelId,
     buildIndex: async (scan: RepoScan) => buildEmbeddingIndex(scan, model),
     encodeQuery: async (query: string) => encode(model, query),
     describe: () =>
@@ -36,9 +38,11 @@ export async function endpointEncoder(): Promise<Encoder | undefined> {
   const base = resolveEmbedEndpoint();
   if (!base) return undefined;
   if (!(await probeEndpoint(base))) return undefined;
+  const modelId = await endpointModelId();
   return {
     tier: "endpoint",
-    buildIndex: async (scan: RepoScan) => buildEndpointIndex(scan),
+    modelId,
+    buildIndex: async (scan: RepoScan) => buildEndpointIndex(scan, { modelId }),
     encodeQuery: async (query: string) => encodeQueryViaEndpoint(query),
     describe: () => `Semantic search via the embedding endpoint at ${base}. It matches symbol names, signatures and file summaries — not implementation prose.`,
   };

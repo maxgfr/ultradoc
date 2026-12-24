@@ -15,6 +15,8 @@ import { codeItem, expandWindow, symbolLabel, symbolsByFile } from "../excerpt.j
 export interface Encoder {
   /** Names the persisted artifact, so switching tiers rebuilds rather than mixing. */
   tier: "static" | "endpoint";
+  /** The model behind the vectors: those of another one cannot be compared. */
+  modelId: string;
   buildIndex(scan: RepoScan): Promise<EmbeddingIndex>;
   encodeQuery(query: string): Promise<Int8Array>;
   /** One line for the dossier notes: what searched, and what it can and cannot see. */
@@ -35,13 +37,14 @@ function markerPath(repoDir: string): string {
 }
 
 // Reuse the persisted index while the clone sits at the same commit and the same
-// tier built it. Anything else rebuilds — a vector index from another commit
+// tier and model built it. Anything else rebuilds — a vector index from another commit
 // points at lines that have moved.
 function loadPersisted(ctx: RunContext, enc: Encoder): EmbeddingIndex | undefined {
   try {
     const marker = JSON.parse(readFileSync(markerPath(ctx.repoDir), "utf8")) as { commit?: string; tier?: string };
     if (marker.tier !== enc.tier || marker.commit !== (ctx.index.commit ?? "HEAD")) return undefined;
-    return deserializeEmbeddings(readFileSync(artifactPath(ctx.repoDir)));
+    const index = deserializeEmbeddings(readFileSync(artifactPath(ctx.repoDir)));
+    return index.modelId === enc.modelId ? index : undefined;
   } catch {
     return undefined;
   }
