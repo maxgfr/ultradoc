@@ -612,6 +612,11 @@ describe("snippetMatches (excerpt fuzzy-match)", () => {
     expect(r.total).toBe(3);
   });
 
+  it("rejects an empty snippet of lines that hold text", () => {
+    expect(snippetMatches("", FILE, 1, 3).ok).toBe(false);
+    expect(snippetMatches("", FILE, 4, 4).ok).toBe(true);
+  });
+
   it("rejects an un-clipped snippet aimed at the wrong lines", () => {
     expect(snippetMatches("function a() {\n  return 1;\n}", FILE, 5, 7).ok).toBe(false);
   });

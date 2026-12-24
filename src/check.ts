@@ -144,7 +144,7 @@ export function snippetMatches(stored: string, fileLines: string[], start: numbe
     .map(norm)
     .filter((l) => l !== "");
   const total = storedLines.length;
-  if (total === 0) return { ok: true, matched: 0, total: 0 };
+  if (total === 0) return { ok: !windowLines.length, matched: 0, total: 0 };
   if (storedLines.join("\n") === windowLines.join("\n")) return { ok: true, matched: total, total };
   let matched = 0;
   let w = 0;
