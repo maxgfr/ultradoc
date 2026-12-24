@@ -2,6 +2,42 @@
 
 All notable changes to this project are documented here, generated automatically from the [Conventional Commits](https://www.conventionalcommits.org/) by [semantic-release](https://github.com/semantic-release/semantic-release).
 
+## [2.34.7](https://github.com/maxgfr/ultradoc/compare/v2.34.6...v2.34.7) (2026-12-24)
+
+
+### Bug Fixes
+
+* **cache:** clean from the shared folders only the files ultradoc writes ([f9ae7b7](https://github.com/maxgfr/ultradoc/commit/f9ae7b7b93c9f815112b0a219b34168919f5f504))
+* **cache:** keep a checkout when git cannot say what it holds ([cee1c2c](https://github.com/maxgfr/ultradoc/commit/cee1c2c7b952c633422fa132e149c4a349373c85))
+* **cache:** keep the copy of a page a sign-in page replaced ([a4306e0](https://github.com/maxgfr/ultradoc/commit/a4306e0207fbce0ce9276d0a36cfca4bb4bb96c5))
+* **cache:** serve the cached text of a PDF ([4f4b830](https://github.com/maxgfr/ultradoc/commit/4f4b830159bde0c14868fa2bd1e4d34aaa370e4f))
+* **check:** count a short Chinese or Japanese sentence as a claim ([729c51f](https://github.com/maxgfr/ultradoc/commit/729c51fca748bb5a8174236e001ffd9ba839c8df))
+* **check:** do not count an unknown verdict as a judgement ([aac3ce5](https://github.com/maxgfr/ultradoc/commit/aac3ce57651bceb53a4108c99c343629b4eea434))
+* **check:** fail an excerpt that lost its text ([70d3908](https://github.com/maxgfr/ultradoc/commit/70d3908395c298844fb52f81d6e50902b0caea87))
+* **doc:** ask a site once for the page all sections search ([325e3da](https://github.com/maxgfr/ultradoc/commit/325e3dae40fa4d10753f1b5abd78c2d2d9ff3948))
+* **doc:** keep a package's document to its own subsystems ([b1a0205](https://github.com/maxgfr/ultradoc/commit/b1a020595194f5a6aa22c916ffac55b65ed5ca21))
+* **docs:** do not take a badge for the documentation ([6853d1a](https://github.com/maxgfr/ultradoc/commit/6853d1ab246975f19644f97bffc1a2333b1de582))
+* **dossier:** bound an excerpt in characters ([0155bff](https://github.com/maxgfr/ultradoc/commit/0155bffaebf8d6766d4deb141eb5c803b53e0a08))
+* **github:** ask an Enterprise server about its own repositories ([055e3a5](https://github.com/maxgfr/ultradoc/commit/055e3a5eaa2e8ad1119c2888af1411b7ef586ec2))
+* **index:** keep the index of a local tree past the file cap ([482f6c5](https://github.com/maxgfr/ultradoc/commit/482f6c5b504a6875d511e68887970ef7aba03328))
+* **index:** see that a folder of a local tree was renamed ([9b0d4c3](https://github.com/maxgfr/ultradoc/commit/9b0d4c315d10c2e82bab51256a225e2770a11c03))
+* **overview:** follow the edits of a local checkout ([1e02969](https://github.com/maxgfr/ultradoc/commit/1e029696832a98471fd3702fff20c0f3b3201b00))
+* **releases:** find the versions of more changelogs ([e7f229d](https://github.com/maxgfr/ultradoc/commit/e7f229d8f3bd7b1b7c2141cfa830dfe0267a8313))
+* **semantic:** build the vectors again when the embedding model changes ([27c8e0d](https://github.com/maxgfr/ultradoc/commit/27c8e0dff7f8c3859c1eefbab2940b6cceda6092))
+* **semantic:** embed a repository once for the sections of doc ([952dc27](https://github.com/maxgfr/ultradoc/commit/952dc27ad43f25e91614a5e538dde1c101febed2))
+* **semantic:** follow the edits of a local checkout ([231603e](https://github.com/maxgfr/ultradoc/commit/231603e8200709e8152ac43212151e45f8b67803))
+* **semantic:** give docker-tier excerpts that check accepts ([2f853d6](https://github.com/maxgfr/ultradoc/commit/2f853d6de558a32041eef3ad7a3d56c2e64ac4c5))
+* **semantic:** keep a docker-tier collection per working tree ([f1edf4e](https://github.com/maxgfr/ultradoc/commit/f1edf4e921bdc85e0bada47ad7eba7f6bec2bfb5))
+* **semantic:** keep the lexical results when an embedding backend fails ([b851f59](https://github.com/maxgfr/ultradoc/commit/b851f59390a6bd365ae3b07ff6e2df6db992fa48))
+* **verify:** refuse a pair judged two ways ([109098d](https://github.com/maxgfr/ultradoc/commit/109098d91c3b8700fe9812a97463d3f272feb22c))
+* **verify:** refuse a signed verdict that shows another claim ([fdf060e](https://github.com/maxgfr/ultradoc/commit/fdf060e96d78f69895a58b7ee2f870d4e4e67621))
+* **web:** name the pages of --url that were not read ([2c574a3](https://github.com/maxgfr/ultradoc/commit/2c574a398f43930a4660ff36fa20a40448087b14))
+
+
+### Performance Improvements
+
+* **web:** read the pages of a question side by side ([aebd2a1](https://github.com/maxgfr/ultradoc/commit/aebd2a1ef6f9403e9cc31a266c85c27496ff9bd4))
+
 ## [2.34.6](https://github.com/maxgfr/ultradoc/compare/v2.34.5...v2.34.6) (2026-12-24)
 
 
