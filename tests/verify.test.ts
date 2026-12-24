@@ -171,6 +171,14 @@ describe("applyVerdicts — what a row says it is about", () => {
     expect(apply(dir, [{ ...first, claim: runVerify(dir).pairs[0]!.claim }, ...rest]).ok).toBe(true);
     rmSync(dir, { recursive: true, force: true });
   });
+
+  it("refuses a pair judged two ways", () => {
+    const dir = scratch();
+    const all = rows(dir);
+    expect(() => apply(dir, [{ ...all[0], verdict: "unsupported" }, ...all])).toThrow(/C1\/E1: judged both unsupported and supported/);
+    expect(apply(dir, [all[0], ...all]).ok).toBe(true);
+    rmSync(dir, { recursive: true, force: true });
+  });
 });
 
 describe("check --semantic composition", () => {

@@ -222,6 +222,12 @@ export function applyVerdicts(dir: string, verdictsPath: string, opts: { answerF
       note: typeof v.note === "string" ? v.note : "",
     });
   }
+  const given = new Map<string, VerdictKind>();
+  for (const v of verdicts) {
+    const earlier = given.get(pairKey(v));
+    if (v.verdict && earlier && earlier !== v.verdict) problems.push(`${pairKey(v)}: judged both ${earlier} and ${v.verdict} — keep one row`);
+    if (v.verdict) given.set(pairKey(v), v.verdict);
+  }
   if (problems.length) {
     throw new Error(`${verdictsPath}: ${problems.length} malformed row(s) — fix them and re-apply (fail-closed):\n  - ${problems.join("\n  - ")}`);
   }
