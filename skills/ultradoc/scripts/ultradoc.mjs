@@ -45649,7 +45649,7 @@ function discoverDocsUrl(repoDir, docFiles, configFiles, projectNames = []) {
   if (readme) {
     const text = readText(join39(repoDir, readme)).slice(0, 4e4);
     let m;
-    const link = /\[([^\]]*)\]\((https?:\/\/[^)]+)\)/g;
+    const link = /\[([^\]]*)\]\((https?:\/\/[^)\s]+)[^)]*\)/g;
     while (m = link.exec(text)) add2(m[2], m[1]);
     for (const line2 of text.split("\n")) {
       if (!/\b(doc|documentation|guide|manual|reference)\b/i.test(line2)) continue;

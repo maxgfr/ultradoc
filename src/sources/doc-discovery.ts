@@ -82,7 +82,7 @@ export function discoverDocsUrl(repoDir: string, docFiles: string[], configFiles
   if (readme) {
     const text = readText(join(repoDir, readme)).slice(0, 40_000);
     let m: RegExpExecArray | null;
-    const link = /\[([^\]]*)\]\((https?:\/\/[^)]+)\)/g;
+    const link = /\[([^\]]*)\]\((https?:\/\/[^)\s]+)[^)]*\)/g;
     while ((m = link.exec(text))) add(m[2]!, m[1]!);
     for (const line of text.split("\n")) {
       if (!/\b(doc|documentation|guide|manual|reference)\b/i.test(line)) continue;

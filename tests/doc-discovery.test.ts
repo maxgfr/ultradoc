@@ -29,6 +29,13 @@ describe("discoverDocsUrl", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  it("leaves the title of a link out of its URL", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ultradoc-disc-"));
+    writeFileSync(join(dir, "README.md"), '# Proj\n\nRead the [documentation](https://proj.dev/docs/ "Proj docs").\n');
+    expect(discoverDocsUrl(dir, ["README.md"], [])).toBe("https://proj.dev/docs/");
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   it("uses a package.json documentation field", () => {
     const dir = mkdtempSync(join(tmpdir(), "ultradoc-disc-"));
     writeFileSync(join(dir, "README.md"), "# Proj\nNothing useful here.");
