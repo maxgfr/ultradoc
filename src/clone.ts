@@ -209,6 +209,17 @@ export function isOwnClone(dir: string): boolean {
 }
 
 /**
+ * Whether the clone `dir` holds files or edits that ultradoc did not make: it
+ * writes in its own folder only. A checkout of the user's can carry the name and
+ * the origin of a clone, and nothing else tells them apart.
+ */
+export function holdsWork(dir: string): boolean {
+  const own = [`--git-dir=${join(dir, ".git")}`, `--work-tree=${dir}`];
+  const status = sh("git", [...own, "status", "--porcelain", "--", dir, `:(exclude)${join(dir, CACHE_DIR_NAME)}`], { timeoutMs: 60_000 });
+  return status.ok && status.stdout.trim() !== "";
+}
+
+/**
  * A working tree for `ref`, cloned if needed, returned as an absolute path.
  *
  * A thin wrapper rather than a re-export, and named for what it adds: the

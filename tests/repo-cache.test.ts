@@ -179,6 +179,18 @@ describe("cache clean", () => {
     expect(r.stdout).toMatch(/left in place, not a clone made by ultradoc: .*photos/);
   });
 
+  it.each([["--repo", "org/demo"], ["--all"]])("%s leaves a checkout that holds unpublished files", async (...which) => {
+    await ask("org/demo");
+    const draft = join(clone(), "draft.md");
+    writeFileSync(draft, "unpublished\n");
+    const r = await cli("cache", "clean", ...which);
+    expect(readFileSync(draft, "utf8")).toBe("unpublished\n");
+    expect(r.stdout).toContain("left in place");
+    rmSync(draft);
+    await cli("cache", "clean", ...which);
+    expect(existsSync(clone())).toBe(false);
+  });
+
   it("--repo refuses a folder that is not that repository's clone", async () => {
     gitRepo(clone(), FILES);
     const r = await cli("cache", "clean", "--repo", "org/demo");

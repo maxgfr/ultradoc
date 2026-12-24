@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, rmdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { cacheRoot } from "./config.js";
-import { headCommit, isOwnClone, KEPT_DIR, targetRepo } from "./clone.js";
+import { headCommit, holdsWork, isOwnClone, KEPT_DIR, targetRepo } from "./clone.js";
 import { PAGES_DIR } from "./sources/page-cache.js";
 import { MODELS_DIR } from "./index/semantic/model.js";
 
@@ -103,6 +103,8 @@ export function cacheStatus(): CacheStatus {
   };
 }
 
+const withWork = (slug: string): string => `${slug} (it holds files or edits of its own)`;
+
 // Clear cached clones/indexes. `all` wipes every repo (keeps the root dir);
 // `repo` resolves one repo identifier to its slug and removes just that one.
 // Only a clone ultradoc made is removed; `kept` names what was left in place.
@@ -112,6 +114,10 @@ export function cleanRepoCache(opts: { all?: boolean; repo?: string }): { remove
   if (opts.all) {
     const { repos, foreign } = cacheStatus();
     for (const r of repos) {
+      if (holdsWork(r.dir)) {
+        foreign.push(withWork(r.slug));
+        continue;
+      }
       try {
         rmSync(r.dir, { recursive: true, force: true });
         removed.push(r.slug);
@@ -150,6 +156,7 @@ export function cleanRepoCache(opts: { all?: boolean; repo?: string }): { remove
     const dir = join(root, slug);
     if (existsSync(dir)) {
       if (!isOwnClone(dir)) return { removed, kept: [slug] };
+      if (holdsWork(dir)) return { removed, kept: [withWork(slug)] };
       rmSync(dir, { recursive: true, force: true });
       removed.push(slug);
     }

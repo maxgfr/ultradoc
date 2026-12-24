@@ -45518,6 +45518,11 @@ function isOwnClone(dir) {
     return false;
   }
 }
+function holdsWork(dir) {
+  const own = [`--git-dir=${join37(dir, ".git")}`, `--work-tree=${dir}`];
+  const status = sh2("git", [...own, "status", "--porcelain", "--", dir, `:(exclude)${join37(dir, CACHE_DIR_NAME)}`], { timeoutMs: 6e4 });
+  return status.ok && status.stdout.trim() !== "";
+}
 async function ensureRepoClone(ref2, opts = {}) {
   if (ref2.isLocal) return ensureClone(ref2, opts);
   migrateLegacyClone(join37(cacheRoot(), ref2.slug), ref2.slug);
@@ -49871,12 +49876,17 @@ function cacheStatus() {
     foreign
   };
 }
+var withWork = (slug) => `${slug} (it holds files or edits of its own)`;
 function cleanRepoCache(opts) {
   const root = cacheRoot();
   const removed = [];
   if (opts.all) {
     const { repos, foreign } = cacheStatus();
     for (const r of repos) {
+      if (holdsWork(r.dir)) {
+        foreign.push(withWork(r.slug));
+        continue;
+      }
       try {
         rmSync11(r.dir, { recursive: true, force: true });
         removed.push(r.slug);
@@ -49905,6 +49915,7 @@ function cleanRepoCache(opts) {
     const dir = join56(root, slug);
     if (existsSync27(dir)) {
       if (!isOwnClone(dir)) return { removed, kept: [slug] };
+      if (holdsWork(dir)) return { removed, kept: [withWork(slug)] };
       rmSync11(dir, { recursive: true, force: true });
       removed.push(slug);
     }
