@@ -2,17 +2,18 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ultradocAdapter, type AdapterOptions } from "../src/mcp/adapter.js";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { createServer, type JsonRpcMessage } from "../src/engine.js";
 import { resetGrammarWarm } from "../src/mcp/handlers.js";
 import { resetRepoLocks } from "../src/repo-lock.js";
+import { copyFixture } from "./helpers/fixture.js";
 
 // Drives the MCP server in-process, the way tests/e2e-commands.test.ts drives
 // the CLI. Network is stubbed to throw so the network-backed sources take their
 // degradation path and the suite stays offline and deterministic.
 
-const LIB = resolve("tests/fixtures/sample-lib");
-const MONO = resolve("tests/fixtures/sample-mono");
+const LIB = copyFixture("sample-lib");
+const MONO = copyFixture("sample-mono");
 
 const realFetch = globalThis.fetch;
 beforeAll(() => {

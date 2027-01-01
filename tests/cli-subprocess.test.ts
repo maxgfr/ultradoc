@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { copyFixture } from "./helpers/fixture.js";
 
 // Smoke test the REAL bundled engine as an external process — the exact file a
 // user runs via `node scripts/ultradoc.mjs` (and the one shipped inside the
@@ -11,12 +12,11 @@ import { afterAll, describe, expect, it } from "vitest";
 // the network.
 
 const BUNDLE = resolve("scripts/ultradoc.mjs");
-const LIB = resolve("tests/fixtures/sample-lib");
+const LIB = copyFixture("sample-lib");
 const tmp = mkdtempSync(join(tmpdir(), "ultradoc-subproc-"));
 
 afterAll(() => {
   rmSync(tmp, { recursive: true, force: true });
-  rmSync(join(LIB, ".ultradoc"), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 function cli(...args: string[]): SpawnSyncReturns<string> {

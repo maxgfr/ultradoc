@@ -1,7 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { rmSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { copyFixture } from "./helpers/fixture.js";
 
 // The stdio transport driven against the REAL committed bundle, as a separate
 // process — the exact file an MCP client's `mcp add … -- node scripts/ultradoc.mjs mcp`
@@ -10,11 +10,7 @@ import { afterAll, describe, expect, it } from "vitest";
 // that stdout carries JSON-RPC frames and nothing else.
 
 const BUNDLE = resolve("scripts/ultradoc.mjs");
-const LIB = resolve("tests/fixtures/sample-lib");
-
-afterAll(() => {
-  rmSync(join(LIB, ".ultradoc"), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-});
+const LIB = copyFixture("sample-lib");
 
 interface Session {
   lines: string[];

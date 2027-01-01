@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { run } from "../src/cli.js";
+import { copyFixture } from "./helpers/fixture.js";
 
 // End-to-end coverage for EVERY ultradoc subcommand, driven in-process through
 // the exported run(argv). This is the "test all the skills" suite: it exercises
@@ -12,8 +13,8 @@ import { run } from "../src/cli.js";
 // (so/web/releases) are forced down their graceful-degradation path and the
 // suite stays deterministic and offline.
 
-const LIB = resolve("tests/fixtures/sample-lib");
-const MONO = resolve("tests/fixtures/sample-mono");
+const LIB = copyFixture("sample-lib");
+const MONO = copyFixture("sample-mono");
 
 // A sentinel thrown in place of process.exit so a command that exits can be
 // observed instead of tearing down the test runner.
@@ -94,10 +95,6 @@ beforeAll(() => {
 
 afterAll(() => {
   rmSync(root, { recursive: true, force: true });
-  // Belt-and-braces: never let a run leave a dossier cache inside a fixture.
-  // Other test files write into the same fixture in parallel: an entry landing
-  // mid-removal fails it with ENOTEMPTY, which the retries ride out.
-  for (const f of [LIB, MONO]) rmSync(join(f, ".ultradoc"), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 // Disable the network for the whole suite: any httpGet-backed source degrades

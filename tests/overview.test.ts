@@ -5,9 +5,10 @@ import { join, resolve } from "node:path";
 import { buildIndex } from "../src/index/structural.js";
 import { renderOverview, ensureOverview, overviewPath } from "../src/overview.js";
 import { resolveRepo } from "../src/clone.js";
+import { copyFixture } from "./helpers/fixture.js";
 
-const LIB = resolve("tests/fixtures/sample-lib");
-const LIB_REF = resolveRepo("tests/fixtures/sample-lib");
+const LIB = copyFixture("sample-lib");
+const LIB_REF = resolveRepo(LIB);
 const MONO = resolve("tests/fixtures/sample-mono");
 const MONO_REF = resolveRepo("tests/fixtures/sample-mono");
 
@@ -40,7 +41,6 @@ describe("renderOverview", () => {
 describe("ensureOverview", () => {
   it("writes OVERVIEW.md beside the index and reuses it on the next call", () => {
     const path = overviewPath(LIB);
-    rmSync(path, { force: true });
     const idx = buildIndex(LIB, LIB_REF.slug);
 
     const first = ensureOverview(idx, LIB_REF, LIB);
@@ -54,9 +54,6 @@ describe("ensureOverview", () => {
 
     const forced = ensureOverview(idx, LIB_REF, LIB, { refresh: true });
     expect(forced.cached).toBe(false);
-    // Other test files build indexes on this fixture concurrently — only remove
-    // the file this test owns.
-    rmSync(path, { force: true });
   });
 
   it("is written again after an edit of a local folder", () => {
